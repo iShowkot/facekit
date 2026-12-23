@@ -1,46 +1,46 @@
 {
   "source": "FairFace (CC BY 4.0), padding 1.25",
   "seen": {
-    "read": 400,
-    "minors": 88,
-    "no_face": 29,
-    "turned": 149,
-    "small": 0,
-    "kept": 134
+    "read": 97698,
+    "minors": 24039,
+    "no_face": 6543,
+    "turned": 38155,
+    "small": 176,
+    "kept": 28785
   },
-  "seconds": 4,
+  "seconds": 1005,
   "kept_by_group": {
-    "East Asian": 20,
-    "Indian": 20,
-    "Black": 13,
-    "White": 28,
-    "Middle Eastern": 16,
-    "Latino_Hispanic": 20,
-    "Southeast Asian": 17
+    "East Asian": 4122,
+    "Indian": 4179,
+    "Black": 3539,
+    "White": 5771,
+    "Middle Eastern": 2929,
+    "Latino_Hispanic": 4571,
+    "Southeast Asian": 3674
   },
   "kept_by_gender": {
-    "Male": 72,
-    "Female": 62
+    "Male": 14756,
+    "Female": 14029
   },
   "kept_by_age": {
     "0-2": 0,
     "3-9": 0,
     "10-19": 0,
-    "20-29": 49,
-    "30-39": 38,
-    "40-49": 24,
-    "50-59": 19,
-    "60-69": 3,
-    "70+": 1
+    "20-29": 10973,
+    "30-39": 8444,
+    "40-49": 4789,
+    "50-59": 2831,
+    "60-69": 1300,
+    "70+": 448
   },
-  "neutral_expression": 60,
+  "neutral_expression": 12526,
   "neutral_by_group": {
-    "East Asian": 9,
-    "Indian": 13,
-    "Black": 6,
-    "White": 13,
-    "Middle Eastern": 6,
-    "Latino_Hispanic": 6,
-    "Southeast Asian": 7
+    "East Asian": 1883,
+    "Indian": 2095,
+    "Black": 1543,
+    "White": 1999,
+    "Middle Eastern": 1444,
+    "Latino_Hispanic": 1855,
+    "Southeast Asian": 1707
   }
 }
