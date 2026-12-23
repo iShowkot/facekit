@@ -30,6 +30,19 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         run: python scripts/collect/measure.py --limit "$(python -c "import json;print(json.load(open('scripts/collect/config.json'))['limit'])")"
       - run: python scripts/collect/build_model.py
+      # Appearance takes about 20 minutes, so it only reruns when its script changes.
+      - id: looks
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/data/appearance.bin
+            src/data/appearance.json
+            data/mean-faces.png
+          key: appearance-${{ hashFiles('scripts/collect/appearance.py', 'scripts/collect/measure.py', 'scripts/collect/config.json') }}
+      - if: steps.looks.outputs.cache-hit != 'true'
+        run: |
+          test -f work/face_landmarker.task || curl -sSL -o work/face_landmarker.task https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+          python scripts/collect/appearance.py
       - name: Commit the summary and the model
         run: |
           git config user.name "github-actions[bot]"

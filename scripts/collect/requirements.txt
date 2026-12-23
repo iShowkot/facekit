@@ -3,3 +3,5 @@ huggingface_hub
 pyarrow
 pillow
 numpy
+scipy
+scikit-learn
