@@ -20,7 +20,7 @@ The same face can be shown as a pencil sketch, a tonal drawing or a colour drawi
 
 ## Status
 
-Early, and not yet tried on a real case. Hair, beards and marks are still few and hand-made. The face data is labelled "Indian" in FairFace and stands in for South Asian faces until Bengali-specific data is added. The browser copy of a case is not encrypted; a saved case file is.
+Early, and not yet tried on a real case. Hair, moustaches, beards and marks are drawn by rule, not measured: 9 hair styles with fullness, hairline, grey and parting controls, 5 moustaches, 9 beards and 16 marks. The face data is labelled "Indian" in FairFace and stands in for South Asian faces until Bengali-specific data is added. The browser copy of a case is not encrypted; a saved case file is.
 
 ## Data and credit
 

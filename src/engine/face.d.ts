@@ -4,6 +4,8 @@ export interface Look {
   /** Cheekbone relief, eyelid fold, brow darkness, nose bridge height and age, each 0 to 1. */
   cheek: number; lid: number; browDark: number; bridge: number; age: number;
   hair: number; beard: number;
+  /** Moustache style, marks by name, and hair fullness, hairline height, greyness and parting side. */
+  stache?: number; marks?: string[]; hairVol?: number; hairline?: number; grey?: number; flip?: boolean;
   /** Which average appearance to start from, and this face's weights on the main variations. */
   group: 'sa_m' | 'sa_f'; tex: number[];
   mole: boolean; scar: boolean; glasses: boolean; seed: number;

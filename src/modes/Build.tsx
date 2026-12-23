@@ -175,15 +175,19 @@ export function Build() {
                 onChange={(v) => dispatch({ type: 'put', adj: { [k]: v / 100 }, what: `${cat.name} adjusted`, key: `adj.${k}` })} />
             ))}
             {cat.lookSliders?.map(([k, label]) => (
-              <FillSlider key={k} label={label} value={Math.round((look[k] as number) * 100)}
+              <FillSlider key={k} label={label} value={Math.round(((look[k] as number | undefined) ?? (k === 'grey' ? 0 : .5)) * 100)}
                 onChange={(v) => dispatch({ type: 'put', look: { [k]: v / 100 }, what: `${cat.name} adjusted`, key: `look.${k}` })} />
             ))}
-            {cat.toggles?.map(([k, label]) => (
-              <button key={k} className="switch" role="switch" aria-checked={look[k]}
-                onClick={() => dispatch({ type: 'put', look: { [k]: !look[k] }, what: `${label} ${look[k] ? 'removed' : 'added'}` })}>
+            {cat.toggles?.map(([k, label]) => {
+              // "glasses" and "flip" are plain settings; everything else is a named mark.
+              const plain = k === 'glasses' || k === 'flip', list = look.marks ?? [];
+              const on = plain ? Boolean(look[k as 'glasses' | 'flip']) : list.includes(k);
+              const change: Partial<Look> = plain ? { [k]: !on } : { marks: on ? list.filter((m) => m !== k) : [...list, k] };
+              return <button key={k} className="switch" role="switch" aria-checked={on}
+                onClick={() => dispatch({ type: 'put', look: change, what: `${label} ${on ? 'removed' : 'added'}` })}>
                 <span>{label}</span><span className="track" aria-hidden="true"><span /></span>
-              </button>
-            ))}
+              </button>;
+            })}
             {!cat.feature && !cat.toggles && <p className="hint">Pick a preset on the left.</p>}
             <div className="sure">
               <h3>How sure is the witness of the {lower}?</h3>

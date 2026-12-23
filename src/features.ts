@@ -11,12 +11,14 @@ export interface Category {
   feature?: Feature;
   /** Extra sliders that change how the feature is drawn, not its outline. */
   lookSliders?: [keyof Look, string][];
-  toggles?: ['mole' | 'scar' | 'glasses', string][];
+  /** Switches: a yes/no setting, or a named mark. */
+  toggles?: [string, string][];
   /** Presets that are settings, not shapes (hair, beard, marks). */
   lookPresets?: [string, Partial<Look>][];
 }
 
 const hairOrder = ['Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Cap', 'Bald'];
+const MOUSTACHES = ['None', 'Pencil', 'Natural', 'Wide', 'Heavy', 'Horseshoe'];
 
 export const CATEGORIES: Category[] = [
   { name: 'Face', feature: 'face', icon: 'M13 3c5 0 7.500 3.500 7.500 8.500S17 23 13 23s-7.500-6.500-7.500-11.500S8 3 13 3z', view: [0, 126, 176], thumb: 150, lookSliders: [['cheek', 'Cheekbones']] },
@@ -25,10 +27,15 @@ export const CATEGORIES: Category[] = [
   { name: 'Nose', feature: 'nose', icon: 'M14.500 3c0 6-5.500 10-6.500 14.500-.5 3 2.500 4 5 3.500s5 .5 5-2.500', view: [0, 134, 62], thumb: 122, lookSliders: [['bridge', 'Bridge']] },
   { name: 'Lips', feature: 'lips', icon: 'M2.500 13c4-1 6-5 8-5 1.200 0 1.500 1 2.500 1s1.300-1 2.500-1c2 0 4 4 8 5-3 4.500-6.500 6.500-10.500 6.500S5.500 17.500 2.500 13zM2.500 13h21', view: [0, 173, 66], thumb: 122 },
   { name: 'Hair', icon: 'M4 17C3 8 7 3 13 3s10 5 9 14c-1.500-2-2-4-2.500-6.500C15 11 11 10 9 7.500 8.500 11 6 14 4 17z', view: [0, 88, 178], thumb: 122,
+    lookSliders: [['hairVol', 'Fullness'], ['hairline', 'Hairline'], ['grey', 'Grey']], toggles: [['flip', 'Part on the other side']],
     lookPresets: hairOrder.map((n) => [n, { hair: HAIR.indexOf(n) }]) },
+  { name: 'Moustache', icon: 'M3 12c3-4 7-5 10-2 3-3 7-2 10 2-3 3-7 4-10 2-3 2-7 1-10-2z', view: [0, 166, 96], thumb: 122,
+    lookPresets: MOUSTACHES.map((n, i) => [n, { stache: i }]) },
   { name: 'Beard', icon: 'M4.500 8c0 9 3 15 8.500 15s8.500-6 8.500-15c-2 4-4 5-8.500 5s-6.500-1-8.500-5zM10.500 17h5', view: [0, 168, 132], thumb: 150,
-    lookPresets: BEARD.map((n, i) => [n, { beard: i }]) },
+    lookPresets: BEARD.map((n, i): [string, Partial<Look>] => [n, { beard: i }]).filter(([n]) => n !== 'Moustache') },
   { name: 'Marks', icon: 'M13 3v3M13 20v3M3 13h3M20 13h3M17 13a4 4 0 11-8 0 4 4 0 018 0z', view: [0, 128, 160], thumb: 150,
-    toggles: [['mole', 'Mole, left cheek'], ['scar', 'Scar, right cheek'], ['glasses', 'Glasses']],
-    lookPresets: [['Clear', { mole: false, scar: false, glasses: false }], ['Mole', { mole: true }], ['Scar', { scar: true }], ['Glasses', { glasses: true }]] },
+    toggles: [['moleCheekL', 'Mole, left cheek'], ['moleCheekR', 'Mole, right cheek'], ['moleLip', 'Mole above the lip'], ['moleNose', 'Mole by the nose'], ['moleChin', 'Mole on the chin'], ['moleBrow', 'Mole above the brow'],
+      ['scarCheekL', 'Scar, left cheek'], ['scarCheekR', 'Scar, right cheek'], ['scarBrow', 'Scar through the brow'], ['scarForehead', 'Scar on the forehead'], ['scarLip', 'Scar on the lip'], ['scarChin', 'Scar on the chin'],
+      ['pocks', 'Pockmarks'], ['freckles', 'Freckles'], ['circles', 'Dark circles'], ['glasses', 'Glasses']],
+    lookPresets: [['Clear', { marks: [], mole: false, scar: false, glasses: false }]] },
 ];

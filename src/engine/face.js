@@ -163,7 +163,7 @@ const FaceEngine = (() => {
   }
 
   const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Cap'];
-  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee', 'Long beard'];
+  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee', 'Long beard', 'Chin strap', 'Sideburns', 'Chin beard', 'Soul patch'];
 
   function render(canvas, props, W, H) {
     initNoise();
@@ -278,8 +278,8 @@ const FaceEngine = (() => {
     // --- beard
     const bd = p.beard | 0;
     if (bd) {
-      if (bd > 1) soft(0, (g.nb + 4 + g.my - g.lf) / 2, g.mw + 3, (g.my - g.lf - g.nb - 4) / 2 + 2.5, .42);
-      const cnt = [0, 1700, 950, 2900, 3800, 1900, 4400][bd], long = bd === 6, full = bd === 4 || long;
+      if (bd > 1 && bd < 7) soft(0, (g.nb + 4 + g.my - g.lf) / 2, g.mw + 3, (g.my - g.lf - g.nb - 4) / 2 + 2.5, .42);
+      const cnt = [0, 1700, 950, 2900, 3800, 1900, 4400, 1700, 800, 1200, 280][bd], long = bd === 6, full = bd === 4 || long;
       for (let k = 0; k < cnt; k++) {
         let x, y, ok = false, dens = 1;
         for (let tr = 0; tr < 14 && !ok; tr++) {
@@ -289,7 +289,8 @@ const FaceEngine = (() => {
           const edge = lerp(w - 3, g.mw + 5, smooth(120, my + 4, y)) + (R() - .5) * 5;
           const chinz = y > my + lf * 2 + 3 && !(ax < 5 && y < my + lf * 2 + 5);
           const jawz = ax > edge && y > 118;
-          if (bd === 2) ok = stache; else if (bd === 5) ok = (stache && ax > 1) || (chinz && ax < 17) || (ax > mw + 1 && ax < mw + 5.5 && y > g.nb + 11 && y < my + 13);
+          if (bd === 7) ok = !lipz && (jawz || (chinz && y > g.cy - 11)); else if (bd === 8) ok = jawz && y < 154; else if (bd === 9) ok = chinz && ax < 19; else if (bd === 10) ok = ax < 5.5 && y > my + lf * 2 + 1 && y < my + lf * 2 + 10;
+          else if (bd === 2) ok = stache; else if (bd === 5) ok = (stache && ax > 1) || (chinz && ax < 17) || (ax > mw + 1 && ax < mw + 5.5 && y > g.nb + 11 && y < my + 13);
           else ok = !lipz && (stache || jawz || chinz);
           if (ok && jawz && y < 146) dens = .55;
         }
@@ -302,10 +303,23 @@ const FaceEngine = (() => {
       if (full) for (let k = 0; k < (long ? 760 : 420); k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, (long ? 22 : 9) + R() * (long ? 18 : 9), -x * .012, .55, .55); }
     }
 
+    // --- moustache, chosen on its own so it can go with any beard
+    const ms = p.stache | 0;
+    if (ms) {
+      const top = g.nb + 5, lipY = my - lf * .9, wide = [0, 2, 4.5, 9, 6, 5][ms], n = [0, 380, 950, 1100, 1500, 1300][ms];
+      soft(0, (top + lipY) / 2, mw + wide, (lipY - top) / 2 + 2, [0, .14, .3, .28, .42, .3][ms]);
+      for (let k = 0; k < n; k++) {
+        const x = (R() * 2 - 1) * (mw + wide), ax = Math.abs(x), s = x < 0 ? -1 : 1, lo = lipY + ax * .13 + (ms === 4 ? 3.5 : 0) + (ms === 3 ? Math.max(0, ax - mw) * .7 : 0), hi = ms === 1 ? lo - 3.2 : top + ax * .06, y = lerp(hi, lo, R());
+        if (y >= top) hairStroke(x, y, Math.PI / 2 - s * (.3 + ax / (mw + 5) * (ms === 3 ? .95 : .55)) + (R() - .5) * .35, (2 + R() * 2.2) * (ms === 4 ? 1.4 : 1), -s * .3, .5 + R() * .35, .42 + R() * .38);
+      }
+      if (ms === 5) for (let k = 0; k < 1000; k++) { const s = R() < .5 ? -1 : 1, y = lerp(my - 2, g.cy - 9, R()); hairStroke(s * (mw + R() * 8 - (y - my) * .12), y, Math.PI / 2 + s * .1, 2.4 + R() * 2.4, 0, .5, .45 + R() * .35); }
+    }
+
     // --- hair
     const h = p.hair | 0, wT = g.half(112), hy = g.hy; let hairPoly = null;
+    c.save(); if (p.flip) c.scale(-1, 1); c.globalAlpha = 1 - (p.grey || 0) * .6;
     if (h && h < 8) {
-      const vol = [0, 4, 8, 11, 13, 4, 9, 11][h], rec = h === 5 ? 15 : 0, sw = h === 2 ? 5 : 0;
+      const vol = [0, 4, 8, 11, 13, 4, 9, 11][h] * (.5 + (p.hairVol == null ? .5 : p.hairVol)), rec = (h === 5 ? 15 : 0) + ((p.hairline == null ? .5 : p.hairline) - .5) * 22, sw = h === 2 ? 5 : 0;
       const line0 = spline([[-wT + .5, h === 7 ? 150 : 124], [-wT + 3, 104], [-wT + 7.5, 90 - rec * .3], [-43 + rec * .5, hy + 73 - rec * .9], [-24, hy + 64 - rec * 1.0], [0, hy + 61 - rec * .35], [24, hy + 63 - rec * 1.0 - sw], [43 - rec * .5, hy + 73 - rec * .9 - sw * .4], [wT - 7.5, 90 - rec * .3], [wT - 3, 104], [wT - .5, h === 7 ? 150 : 124]], 10);
       const sd = vol * .55;
       const top0 = spline([[-wT - .5, h === 7 ? 152 : 125], [-wT - 1.5 - sd * .5, 106], [-wT - 1 - sd, 80], [-51 - sd, hy + 50 - vol * .4], [-31, hy + 26 - vol * .8], [0, hy + 19 - vol], [31, hy + 26 - vol * .8], [51 + sd, hy + 50 - vol * .4], [wT + 1 + sd, 80], [wT + 1.5 + sd * .5, 106], [wT + .5, h === 7 ? 152 : 125]], 10);
@@ -346,6 +360,7 @@ const FaceEngine = (() => {
       const sk = []; for (let y = 92; y > g.yTop + 1; y -= 1.5) sk.push([-g.half(y), y]); sk.push([0, g.yTop]); const sk2 = sk.slice(0, -1).reverse().map((a) => [-a[0], a[1]]); line(sk.concat(sk2), .85, .7, 0);
       soft(-14, 40, 1, 1, 0);
     }
+    c.restore(); if (p.flip && hairPoly) hairPoly = hairPoly.map((a) => [-a[0], a[1]]);
     if (h === 8) {   // a round cap (tupi) sitting on the crown
       const yc = hy + 60, w0 = g.half(yc) + 1.5, rim = [], dome = [];
       for (let y = yc; y > g.yTop - 3; y -= 2) dome.push([-(g.half(y) + 1.5), y]);
@@ -358,8 +373,18 @@ const FaceEngine = (() => {
     }
 
     // --- marks
-    if (p.mole) { c.fillStyle = 'rgba(0,0,0,.9)'; c.beginPath(); c.ellipse(g.ex + 7, 151, 1.5, 1.35, .3, 0, 7); c.fill(); soft(g.ex + 7.4, 151.6, 3, 2.7, .4); }
-    if (p.scar) { const a = [-g.ex - 13, 140], b = [-g.ex - 3, 163]; const sc = spline([a, [-g.ex - 9.5, 150], b], 9); line(sc, 1, .8); line(sc.map((q0) => [q0[0] + 1.8, q0[1] - .3]), .5, .4); for (let k = 3; k < sc.length; k += 4) hairStroke(sc[k][0] - 1.9, sc[k][1] + .9, -.45, 4.4, 0, .5, .6); }
+    const marks = (p.marks || []).concat(p.mole ? ['moleCheekL'] : [], p.scar ? ['scarCheekR'] : []);
+    const MOLES = { moleCheekL: [g.ex + 7, 151], moleCheekR: [-g.ex - 9, 146], moleChin: [6, g.cy - 14], moleNose: [g.nw - 1, g.nb - 9], moleLip: [-g.mw * .55, g.my - g.lf * 2.3], moleBrow: [g.ex + 10, g.by - 9] };
+    const SCARS = { scarCheekR: [[-g.ex - 13, 140], [-g.ex - 9.5, 150], [-g.ex - 3, 163]], scarCheekL: [[g.ex + 13, 138], [g.ex + 9, 149], [g.ex + 4, 161]], scarBrow: [[g.ex + 3, g.by - 6], [g.ex + 5, g.by + 1], [g.ex + 6, g.by + 8]],
+      scarForehead: [[-14, 72], [-4, 76], [8, 73]], scarChin: [[-9, g.cy - 16], [-3, g.cy - 11], [2, g.cy - 4]], scarLip: [[g.mw * .35, g.my - g.lf * 2.6], [g.mw * .4, g.my - g.lf * 1.3], [g.mw * .42, g.my + 1]] };
+    for (const key of marks) {
+      if (MOLES[key]) { const [x, y] = MOLES[key]; c.fillStyle = 'rgba(0,0,0,.9)'; c.beginPath(); c.ellipse(x, y, 1.5, 1.35, .3, 0, 7); c.fill(); soft(x + .4, y + .6, 3, 2.7, .4); }
+      if (SCARS[key]) { const sc = spline(SCARS[key], 9); line(sc, 1, .8); line(sc.map((q0) => [q0[0] + 1.6, q0[1] - .3]), .5, .4); for (let k = 3; k < sc.length; k += 5) hairStroke(sc[k][0] - 1.8, sc[k][1] + .8, -.45, 3.8, 0, .5, .55); }
+    }
+    const dots = (n, alpha, size, spread) => { for (let k = 0; k < n; k++) { const x = (R() * 2 - 1) * spread, y = 124 + R() * 46; if (Math.abs(x) < g.half(y) - 5 && !(Math.abs(x) < g.mw + 2 && y > g.my - 8)) { c.fillStyle = `rgba(0,0,0,${alpha * (.5 + R())})`; c.beginPath(); c.arc(x, y, size * (.6 + R() * .8), 0, 7); c.fill(); } } };
+    if (marks.includes('pocks')) dots(150, .3, .9, 50);
+    if (marks.includes('freckles')) dots(220, .22, .5, 40);
+    if (marks.includes('circles')) [-1, 1].forEach((s) => soft(s * g.ex, g.ey + 9, 12, 5, .34));
     if (p.glasses) { [-1, 1].forEach((s) => { c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 1.9; c.beginPath(); c.roundRect(s * g.ex - 17, g.ey - 11, 34, 26, 9); c.stroke(); line([[s * (g.ex + 17), g.ey - 3], [s * (wT + 1), g.ey - 6]], 1.6, .9, 0); }); line(spline([[-g.ex + 17, g.ey - 1], [0, g.ey - 5], [g.ex - 17, g.ey - 1]], 6), 1.6, .95, 0); }
 
     // --- compose to paper
@@ -371,7 +396,7 @@ const FaceEngine = (() => {
     if (hairPoly) { em.setTransform(1, 0, 0, 1, 0, 0); em.clearRect(0, 0, W, H); em.setTransform(S, 0, 0, S, ox, oy); em.beginPath(); hairPoly.forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.fill(); hm = em.getImageData(0, 0, W, H).data; }
     const lk = LOOKS ? warpTexture(g, W, H, S, ox, oy, p) : null;
     // The average man in the data has a moustache. A clean-shaven face should not inherit its shadow.
-    const clean = !bd && p.group !== 'sa_f';
+    const clean = !bd && !ms && p.group !== 'sa_f';
     const so = p.seed * 37;
     for (let y = 0; y < H; y++) {
       const gy = y / q, j = Math.min(gh - 2, gy | 0), fy = gy - j;
