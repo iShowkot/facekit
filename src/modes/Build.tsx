@@ -52,7 +52,6 @@ export function Build() {
     return (cat.lookPresets ?? []).map(([name, v]) => ({ id: name, name, face: { ...THUMB_LOOK, group: groupOf(s), hair: cat.name === 'Hair' ? 0 : 1, ...v, shape: base } as Face,
       pick: () => dispatch({ type: 'put', look: v, what: `${cat.name} set to ${name.toLowerCase()}`, extra: { picked: { ...s.picked, [cat.name]: name } } }) }));
   }, [cat, base, s.sketch.shape, s.picked, dispatch]);
-  const vocabulary = useMemo(() => (cat.feature ? [...new Set(PRESETS[cat.feature].flatMap((p) => p.name.split(', ').map((w) => w.replace(/^(very|slightly) /, ''))))].filter((w) => w !== 'average').sort() : []), [cat]);
   const shown = words.length ? all.filter((p) => words.every((w) => p.name.includes(w))) : all;
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE)), at = Math.min(page, pages - 1);
 
@@ -105,13 +104,6 @@ export function Build() {
         <section className={`pn presets side${longList ? ' list' : ''}`} aria-label={`${cat.name} presets`}>
           <div className="head"><h2>{cat.name}</h2>{longList ? <button className="clear" onClick={all[0]?.pick}>Clear all</button> : <span>{shown.length} {shown.length === 1 ? 'shape' : 'shapes'}</span>}</div>
           {longList && <div className="pills">{cat.toggles!.map((t) => toggleButton(t, true))}</div>}
-          {vocabulary.length > 0 && (
-            <div className="chips" role="group" aria-label="Narrow the list">
-              {vocabulary.map((w) => (
-                <button key={w} aria-pressed={words.includes(w)} onClick={() => { setWords(words.includes(w) ? words.filter((x) => x !== w) : [...words, w]); setPage(0); }}>{w}</button>
-              ))}
-            </div>
-          )}
           <div className="grid">
             {shown.slice(at * PER_PAGE, at * PER_PAGE + PER_PAGE).map((p) => (
               <button key={p.id} className="preset" aria-pressed={s.picked[cat.name] === p.id} onClick={p.pick}>
