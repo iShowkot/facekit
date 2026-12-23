@@ -1,0 +1,333 @@
+// Prototype face engine: one relief model lit three ways (sketch, tonal, colour).
+// Carried over from the UI prototype; due to be replaced by the full engine.
+const FaceEngine = (() => {
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const DEF = { faceW: .5, jaw: .5, chin: .5, cheek: .5, eyeSize: .5, eyeTilt: .5, eyeGap: .5, lid: .4, browY: .5, browThick: .55, browArch: .5, noseW: .5, noseL: .5, bridge: .5, lip: .5, mouthW: .5, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
+
+  // stroke-direction noise, shared by every face
+  const N = 512; let hatchA, hatchB, grain;
+  const wrap = (v) => v & (N - 1);
+  function initNoise() {
+    if (grain) return;
+    const r = rng(11), w = new Float32Array(N * N), w2 = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i++) { w[i] = r(); w2[i] = r(); }
+    const streak = (src, dx, dy, len) => {
+      const o = new Float32Array(N * N); let m = 0, s = 0;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let a = 0; for (let k = -len; k <= len; k++) a += src[wrap(Math.round(y + dy * k)) * N + wrap(Math.round(x + dx * k))];
+        o[y * N + x] = a;
+      }
+      for (let i = 0; i < N * N; i++) m += o[i]; m /= N * N;
+      for (let i = 0; i < N * N; i++) s += (o[i] - m) ** 2; s = Math.sqrt(s / (N * N));
+      for (let i = 0; i < N * N; i++) o[i] = clamp(.5 + (o[i] - m) / s * .23, 0, 1);
+      return o;
+    };
+    hatchA = streak(w, .64, -.77, 13); hatchB = streak(w2, .93, -.36, 9);
+    grain = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) grain[y * N + x] = (w[y * N + x] * 2 + w[y * N + wrap(x + 1)] + w[wrap(y + 1) * N + x] + w[wrap(y + 1) * N + wrap(x + 1)]) / 5;
+  }
+
+  // monotone-ish curve through [y, halfWidth]
+  function curve(pts) {
+    return (y) => {
+      if (y <= pts[0][0]) return pts[0][1];
+      for (let i = 0; i < pts.length - 1; i++) if (y <= pts[i + 1][0]) {
+        const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+        const t = (y - p1[0]) / (p2[0] - p1[0]), h = p2[0] - p1[0];
+        const m1 = (p2[1] - p0[1]) / (p2[0] - p0[0] || 1) * h, m2 = (p3[1] - p1[1]) / (p3[0] - p1[0] || 1) * h;
+        const t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * p1[1] + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2[1] + (t3 - t2) * m2;
+      }
+      return pts[pts.length - 1][1];
+    };
+  }
+  function spline(pts, n) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      for (let k = 0; k < n; k++) {
+        const t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push([0, 1].map((d) => .5 * (2 * p1[d] + (p2[d] - p0[d]) * t + (2 * p0[d] - 5 * p1[d] + 4 * p2[d] - p3[d]) * t2 + (3 * p1[d] - p0[d] - 3 * p2[d] + p3[d]) * t3)));
+      }
+    }
+    out.push(pts[pts.length - 1].slice()); return out;
+  }
+
+  function geometry(p) {
+    const fw = 56 + p.faceW * 12, jw = 36 + p.jaw * 17, cy = 206 + p.chin * 13, chinW = 13 + p.jaw * 9;
+    const half = curve([[19.6, 0], [20, 7], [21.2, 14], [24, 23.5], [31, 38], [46, 51], [68, fw - 2], [95, fw], [122, fw - 1], [146, lerp(fw - 5, jw + 9, .45)], [168, jw + 5], [186, jw - 4], [cy - 9, chinW + 5], [cy - 2.6, chinW - 1.5], [cy + .3, chinW - 7], [cy + 1.4, chinW - 13.5], [cy + 1.6, 0]]);
+    const ex = 25 + p.eyeGap * 7, ey = 114, ew = 11.5 + p.eyeSize * 3.6, eh = 4 + p.eyeSize * 3, tilt = (p.eyeTilt - .5) * 7;
+    const by = 99 - p.browY * 6, nb = 150 + (p.noseL - .5) * 11, nw = 9.5 + p.noseW * 6, my = nb + 23 + (p.chin - .5) * 3, mw = 17 + p.mouthW * 8, lf = 2.6 + p.lip * 3.6;
+    return { fw, jw, cy, chinW, half, ex, ey, ew, eh, tilt, by, nb, nw, my, mw, lf };
+  }
+
+  function heightField(p, g) {
+    const G = [];
+    const add = (x, y, sx, sy, a) => G.push([x, y, 1 / (2 * sx * sx), 1 / (2 * sy * sy), a]);
+    const both = (x, y, sx, sy, a) => { add(x, y, sx, sy, a); add(-x, y, sx, sy, a); };
+    both(g.ex - 1, g.by + 1, 13, 4.5, 3.2);
+    both(g.ex - 2, g.ey - 3, 12, 7, -6.5); both(g.ex - 15, g.ey - 2, 5, 7, -4);
+    both(g.ex, g.ey, 8.5, 5.6, 5.2);
+    both(g.ex + 14, 134, 13, 9, 2 + p.cheek * 5); both(g.ex + 8, 160, 11, 12, -1.5 - p.cheek * 3.4);
+    both(54, 86, 9, 14, -4); add(0, 74, 30, 15, 2.4);
+    both(g.nw - .5, g.nb - 1.5, 3.8, 4, 5.2); add(0, g.nb - 5, 6 + p.noseW * 2, 5.6, 7);
+    add(0, g.my - 4.2, g.mw * .62, g.lf * .75, 2.8); add(0, g.my + 4.6, g.mw * .5, g.lf * .85, 3.8);
+    add(0, g.my + 13.5, 13, 3.6, -3.6); add(0, g.cy - 11, 11, 7.5, 5);
+    both(g.mw + 3.5, g.my + 1, 3.6, 4.5, -2.4); add(0, g.my - 11.5, 1.9, 4, -1.5); both(3.8, g.my - 11, 1.8, 4, .8);
+    if (p.age > .25) both(g.ex, g.ey + 10, 9, 2.6, 1.8 * p.age);
+    const bw = 4.2 + (1 - p.bridge) * 2.6, bh = 5.5 + p.bridge * 5, foldA = .8 + p.age * 3;
+    return (x, y) => {
+      const w = g.half(y); if (w <= .5) return -1e3;
+      const r = Math.abs(x) / w; if (r >= 1) return -1e3;
+      let z = 46 * Math.pow(1 - Math.pow(r, 2.5), .5) - Math.pow(Math.abs(y - 125) / 100, 2.6) * 26;
+      for (let i = 0; i < G.length; i++) { const q = G[i], dx = x - q[0], dy = y - q[1], e = dx * dx * q[2] + dy * dy * q[3]; if (e < 7) z += q[4] * Math.exp(-e); }
+      const t = (y - 100) / (g.nb - 4 - 100);
+      if (t > -.25 && t < 1.25) { const h = lerp(bh * .45, bh + 5, clamp(t, 0, 1)) * smooth(-.25, .15, t) * (1 - smooth(1, 1.22, t)); const s = lerp(bw, bw + 1.8 + p.noseW * 1.4, clamp(t, 0, 1)); z += h * Math.exp(-(x * x) / (2 * s * s)); }
+      const ax = Math.abs(x), x1 = g.nw + 3, y1 = g.nb - 5, x2 = g.mw + 6.5, y2 = g.my + 1, vx = x2 - x1, vy = y2 - y1;
+      const u = clamp(((ax - x1) * vx + (y - y1) * vy) / (vx * vx + vy * vy), 0, 1), ddx = ax - x1 - vx * u - Math.sin(u * Math.PI) * 1.6, ddy = y - y1 - vy * u;
+      z -= foldA * Math.exp(-(ddx * ddx + ddy * ddy) / 7) * Math.sin(clamp(u * .85 + .15, 0, 1) * Math.PI);
+      return z;
+    };
+  }
+
+  function eyeShape(g, p, s) {
+    const cx = s * g.ex, y = g.ey, inn = [cx - s * g.ew, y + 1.6 + g.tilt * .5], out = [cx + s * g.ew, y - g.tilt * .5 + .4];
+    const top = y - g.eh * (.9 - p.lid * .42), bot = y + g.eh * .62 + .7;
+    const up = spline([inn, [cx - s * g.ew * .52, lerp(inn[1], top, .82)], [cx + s * g.ew * .02, top], [cx + s * g.ew * .58, lerp(out[1], top, .74)], out], 8);
+    const lo = spline([out, [cx + s * g.ew * .45, bot - .3], [cx - s * g.ew * .2, bot], [cx - s * g.ew * .7, lerp(inn[1], bot, .5)], inn], 8);
+    return { up, lo, inn, out, top, bot, cx };
+  }
+
+  const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long'];
+  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee'];
+
+  function render(canvas, props, W, H) {
+    initNoise();
+    const p = Object.assign({}, DEF); for (const k in props) if (props[k] !== undefined && props[k] !== null) p[k] = props[k];
+    W = Math.max(24, Math.round(W)); H = Math.max(30, Math.round(H)); canvas.width = W; canvas.height = H;
+    const vw = p.view, S = vw ? W / vw[2] : Math.min(W / 200, H / 250), ox = vw ? W / 2 - vw[0] * S : W / 2, oy = vw ? H / 2 - vw[1] * S : (H - 250 * S) / 2, g = geometry(p), hf = heightField(p, g), R = rng(p.seed * 97 + 5);
+    const sketch = p.stage === 'sketch', colour = p.stage === 'colour';
+
+    // --- tone from lit relief
+    const q = Math.max(1, Math.round(S / 1.25)), gw = Math.ceil(W / q) + 2, gh = Math.ceil(H / q) + 2, Z = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) Z[j * gw + i] = hf((i * q - ox) / S, (j * q - oy) / S);
+    const T = new Float32Array(gw * gh), M = new Float32Array(gw * gh), d = q / S;
+    const L = [-.36, -.42, .833];
+    for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+      const k = j * gw + i, z = Z[k], x = (i * q - ox) / S, y = (j * q - oy) / S;
+      if (z < -500) {
+        // neck and shoulders behind the head
+        const nwid = 33 + p.jaw * 9 + Math.max(0, y - 228) * 1.5;
+        if (y > 150 && Math.abs(x) < nwid && y < 246) { const nr = x / nwid; T[k] = (.3 + .3 * smooth(-.3, 1, nr) + .38 * (1 - smooth(g.cy - 8, g.cy + 20, y + Math.abs(x) * .55))) * (1 - smooth(226, 246, y)); M[k] = 1 - smooth(222, 245, y); }
+        continue;
+      }
+      const zl = Z[k - 1] < -500 ? z - 5 * d : Z[k - 1], zr = Z[k + 1] < -500 ? z - 5 * d : Z[k + 1], zu = Z[k - gw] < -500 ? z - 4 * d : Z[k - gw], zd = Z[k + gw] < -500 ? z - 4 * d : Z[k + gw];
+      let nx = -(zr - zl) / (2 * d) * .62, ny = -(zd - zu) / (2 * d) * .55; const nn = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+      const lam = Math.max(0, (nx * L[0] + ny * L[1] + L[2]) * nn);
+      let t = .9 * (1 - Math.exp(-1.15 * Math.pow(1 - lam, 1.05))) / .69 * .8 + (1 - nn) * .14;
+      const ax = Math.abs(x), ds = Math.hypot((ax - g.ex + 7) / 10, (y - g.ey + 5) / 5.5); t += .2 * Math.exp(-ds * ds);
+      const un = Math.hypot(x / (g.nw + 2), (y - g.nb - 4.5) / 3.6); t += .2 * Math.exp(-un * un);
+      const ul = Math.hypot(x / (g.mw * .5), (y - g.my - 10) / 2.8); t += .16 * Math.exp(-ul * ul);
+      T[k] = t; M[k] = 1;
+    }
+    const ears = [];
+    const lay = document.createElement('canvas'); lay.width = W; lay.height = H; const c = lay.getContext('2d', { willReadFrequently: true });
+    c.setTransform(S, 0, 0, S, ox, oy); c.lineCap = 'round'; c.lineJoin = 'round';
+    const lw = Math.max(1, .95 / S);
+    const poly = (pts) => { c.beginPath(); pts.forEach((a, i) => i ? c.lineTo(a[0], a[1]) : c.moveTo(a[0], a[1])); };
+    const line = (pts, w, a, taper = 1, jit = .25) => {
+      const n = pts.length - 1; const o1 = R() * 9;
+      for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) {
+        const t = i / n, pr = (taper ? Math.pow(Math.sin(Math.PI * clamp(t * .92 + .04, 0, 1)), .55) : 1) * (.75 + .25 * Math.sin(i * .7 + o1 + pass * 2));
+        const j1 = pass ? jit : 0; c.strokeStyle = `rgba(0,0,0,${clamp(a * (.6 + .4 * pr), 0, 1) * (pass ? .5 : .85)})`; c.lineWidth = Math.max(lw * .55, w * pr);
+        c.beginPath(); c.moveTo(pts[i][0] + j1, pts[i][1] - j1); c.lineTo(pts[i + 1][0] + j1, pts[i + 1][1] - j1); c.stroke();
+      }
+    };
+    const hairStroke = (x, y, ang, len, bend, w, a) => {
+      c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = w; c.beginPath(); c.moveTo(x, y);
+      c.quadraticCurveTo(x + Math.cos(ang) * len * .5, y + Math.sin(ang) * len * .5, x + Math.cos(ang + bend) * len, y + Math.sin(ang + bend) * len); c.stroke();
+    };
+    const soft = (x, y, rx, ry, a) => { c.save(); c.translate(x, y); c.scale(rx, ry); const f = c.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, `rgba(0,0,0,${a})`); f.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = f; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); };
+
+    // --- neck, collar, ears, contour
+    const nk = 31 + p.jaw * 8;
+    [-1, 1].forEach((s) => {
+      line(spline([[s * (nk + 1), g.cy - 24], [s * nk, g.cy + 6], [s * (nk + 3), 236], [s * (nk + 14), 247]], 8), .8, .6);
+      line(spline([[s * 9, 249], [s * 7, 240], [s * 14, 226]], 6), .6, .22);
+      const w1 = g.half(108), w2 = g.half(143);
+      const ear = spline([[s * (w1 - .5), 110], [s * (w1 + 5), 103], [s * (w1 + 10.5), 108], [s * (w1 + 10), 122], [s * (w1 + 6.5), 134], [s * (w2 + 5), 146], [s * (w2 + .5), 143]], 7);
+      ears.push(ear); poly(ear); c.fillStyle = s > 0 ? 'rgba(0,0,0,.18)' : 'rgba(0,0,0,.06)'; c.fill(); line(ear, .9, .8);
+      line(spline([[s * (w1 + 2), 112], [s * (w1 + 7), 109], [s * (w1 + 7), 121], [s * (w1 + 3.5), 131]], 6), .6, .5);
+      soft(s * (w1 + 3), 126, 3, 6, .4);
+      const side = []; for (let y = 92; y <= g.cy + 1.4; y += 1.6) side.push([s * g.half(y), y]);
+      side.push([0, g.cy + 1.5]); line(side, s > 0 ? 1.15 : .8, s > 0 ? .85 : .65, 0);
+    });
+
+    // --- eyes
+    const eyes = [-1, 1].map((s) => eyeShape(g, p, s));
+    eyes.forEach((e, i) => {
+      const s = i ? 1 : -1, sh = e.up.concat(e.lo);
+      c.save(); poly(sh); c.closePath(); c.clip(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fillRect(e.cx - 25, g.ey - 20, 50, 40); c.globalCompositeOperation = 'source-over';
+      const ir = 5.2 + p.eyeSize * 1.1, iy = lerp(e.top, e.bot, .42);
+      const f = c.createRadialGradient(e.cx, iy, ir * .25, e.cx, iy, ir); f.addColorStop(0, 'rgba(0,0,0,.95)'); f.addColorStop(.45, 'rgba(0,0,0,.72)'); f.addColorStop(.8, 'rgba(0,0,0,.62)'); f.addColorStop(1, 'rgba(0,0,0,.95)');
+      c.fillStyle = f; c.beginPath(); c.arc(e.cx, iy, ir, 0, 7); c.fill(); c.fillStyle = 'rgba(0,0,0,.95)'; c.beginPath(); c.arc(e.cx, iy, ir * .43, 0, 7); c.fill();
+      soft(e.inn[0], e.inn[1], 5, 4, .3); soft(e.out[0], e.out[1], 6, 4, .3);
+      const up2 = e.up.map((a) => [a[0], a[1] + 1]); c.strokeStyle = 'rgba(0,0,0,.34)'; c.lineWidth = 2.6; poly(up2); c.stroke();
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.beginPath(); c.arc(e.cx - 1.8, iy - 1.9, 1.15, 0, 7); c.fill(); c.globalAlpha = .4; c.beginPath(); c.arc(e.cx + 1.9, iy + 2.2, 1.3, 0, 7); c.fill();
+      c.restore();
+      line(e.up, 1.75, .98, 1, .15); line(e.lo, .65, .55); line(e.lo.map((a) => [a[0], a[1] + 1.4]), .4, .22);
+      const cr = (1.8 + (1 - p.lid) * 3.4); line(e.up.map((a, k) => [a[0] + s * .6, a[1] - cr * Math.pow(Math.sin(Math.PI * (k / e.up.length * .8 + .16)), .6)]), .75, .55 + p.lid * .2);
+      for (let k = 10; k < e.up.length; k += 2) { const a = e.up[k]; hairStroke(a[0], a[1], s > 0 ? -.7 : Math.PI + .7, 2.4, s * .5, .45, .7); }
+      if (p.age > .2) { line(spline([[e.inn[0] + s * 1, e.bot + 3], [e.cx, e.bot + 6.4], [e.out[0] - s * 1, e.bot + 4.4]], 7), .6, p.age * .75); }
+      if (p.age > .5) for (let k = 0; k < 3; k++) line(spline([[e.out[0] + s * 4, g.ey - 3 + k * 3.4], [e.out[0] + s * 8, g.ey - 4 + k * 4.4], [e.out[0] + s * 11.5, g.ey - 5 + k * 6]], 5), .5, (p.age - .4) * .95);
+      // brow
+      const n = Math.round(90 + p.browThick * 150), th = 2 + p.browThick * 4.6, ar = 1.5 + p.browArch * 6;
+      for (let k = 0; k < n; k++) {
+        const t = Math.pow(R(), .9), x = s * (g.ex - 14.5 + t * 32), base = g.by + 3.2 - g.tilt * .35 * t - Math.sin(Math.PI * Math.pow(t, 1.25) * .86) * ar + t * 1.8, wd = th * (1 - .74 * Math.pow(t, 1.6)) * smooth(-.06, .12, t);
+        const v = R() - .5, an = lerp(-1.25, .28, Math.pow(t, .55)) + v * .5; hairStroke(x, base + v * wd, s > 0 ? an : Math.PI - an, 3.4 + R() * 2.6, s * .25, .5 + R() * .35, .5 + R() * .35);
+      }
+    });
+
+    // --- nose
+    [-1, 1].forEach((s) => {
+      c.save(); c.translate(s * g.nw * .5, g.nb + .9); c.rotate(s * -.32); c.fillStyle = 'rgba(0,0,0,.82)'; c.beginPath(); c.ellipse(0, 0, 2.2 + p.noseW * 1.4, 1.25, 0, 0, 7); c.fill(); c.restore();
+      line(spline([[s * (g.nw + .4), g.nb - 8], [s * (g.nw + 3.4), g.nb - 3.5], [s * (g.nw + 2), g.nb + 1], [s * (g.nw - 1.5), g.nb + 1]], 7), .85, s > 0 ? .8 : .62);
+    });
+    line(spline([[-g.nw * .45, g.nb + 2], [-2, g.nb + 3.8], [0, g.nb + 4.1], [2, g.nb + 3.8], [g.nw * .45, g.nb + 2]], 6), .75, .6);
+    line(spline([[5.5, 106], [4.6, 118], [5.4, 131], [7, g.nb - 9]], 8), .6, .28);
+
+    // --- mouth
+    const mw = g.mw, my = g.my, lf = g.lf, sm = .8;
+    const mid = spline([[-mw, my - sm], [-mw * .5, my + .3], [-2.6, my - .2], [0, my + .8], [2.6, my - .2], [mw * .5, my + .3], [mw, my - sm]], 7);
+    const upL = spline([[-mw, my - sm], [-mw * .45, my - lf * .95], [-3.4, my - lf * 1.45], [0, my - lf * 1.12], [3.4, my - lf * 1.45], [mw * .45, my - lf * .95], [mw, my - sm]], 7);
+    const loL = spline([[-mw + 1.5, my], [-mw * .5, my + lf * 1.45], [0, my + lf * 1.95], [mw * .5, my + lf * 1.45], [mw - 1.5, my]], 8);
+    c.fillStyle = 'rgba(0,0,0,.24)'; poly(upL.concat(mid.slice().reverse())); c.fill(); c.fillStyle = 'rgba(0,0,0,.1)'; poly(loL.concat(mid.slice().reverse())); c.fill();
+    line(mid, 1.3, .95); line(upL, .45, .2); line(loL, .6, .24); soft(-mw, my, 3, 2.4, .5); soft(mw, my, 3, 2.4, .55);
+    for (let k = 0; k < 46; k++) { const x = (R() - .5) * mw * 1.7, q0 = 1 - Math.pow(Math.abs(x) / mw, 2); hairStroke(x, my + .8, Math.PI / 2 - x * .02, lf * (.5 + R() * 1.1) * q0, x * .01, .4, .22); hairStroke(x, my, -Math.PI / 2, lf * (.5 + R() * .6) * q0, 0, .45, .28); }
+
+    // --- age lines
+    if (p.age > .35) for (let k = 0; k < 3; k++) { const y = 74 + k * 7, a = (p.age - .25) * .75; line(spline([[-27 + k * 3, y + 1.5], [-12, y - .7], [0, y + .6], [13, y - .8], [27 - k * 2, y + 1.6]], 8), .55, a, 1, .5); }
+    if (p.age > .4) [-1, 1].forEach((s) => line(spline([[s * 3.6, g.by + 7], [s * 4.4, g.by + 2], [s * 3.4, g.by - 3]], 5), .6, (p.age - .3) * .9));
+    if (p.age > .15) [-1, 1].forEach((s) => line(spline([[s * (g.nw + 4), g.nb - 4], [s * (g.nw + 9), g.nb + 7], [s * (mw + 6.6), my + 1]], 8), .7, p.age * .72));
+
+    // --- beard
+    const bd = p.beard | 0;
+    if (bd) {
+      const cnt = [0, 1700, 520, 2600, 3600, 1500][bd], full = bd === 4;
+      for (let k = 0; k < cnt; k++) {
+        let x, y, ok = false, dens = 1;
+        for (let tr = 0; tr < 14 && !ok; tr++) {
+          y = lerp(118, g.cy + 1, R()); const w = g.half(y); x = (R() * 2 - 1) * w; const ax = Math.abs(x);
+          const stache = y > g.nb + 5.5 && y < my - lf * .9 + ax * .13 && ax < mw + 4.5;
+          const lipz = Math.abs(y - my - 2) < lf * 1.9 + 2 && ax < mw + 1.5;
+          const edge = lerp(w - 3, g.mw + 5, smooth(120, my + 4, y)) + (R() - .5) * 5;
+          const chinz = y > my + lf * 2 + 3 && !(ax < 5 && y < my + lf * 2 + 5);
+          const jawz = ax > edge && y > 118;
+          if (bd === 2) ok = stache; else if (bd === 5) ok = (stache && ax > 1) || (chinz && ax < 17) || (ax > mw + 1 && ax < mw + 5.5 && y > g.nb + 11 && y < my + 13);
+          else ok = !lipz && (stache || jawz || chinz);
+          if (ok && jawz && y < 146) dens = .55;
+        }
+        if (!ok || R() > dens) continue;
+        const ax = Math.abs(x), s = x < 0 ? -1 : 1, st = y < my - 2 && ax < mw + 4;
+        const len = bd === 1 ? .8 + R() * .9 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? 1.25 : 1);
+        const ang = st ? (s > 0 ? .72 : Math.PI - .72) + (R() - .5) * .4 : Math.PI / 2 - s * clamp(ax / 60, 0, 1) * -.25 + (R() - .5) * .5;
+        hairStroke(x, y, ang, len, -s * .35, bd === 1 ? .6 : .5 + R() * .35, bd === 1 ? .5 : .42 + R() * .38);
+      }
+      if (full) for (let k = 0; k < 420; k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, 9 + R() * 9, -x * .012, .55, .55); }
+    }
+
+    // --- hair
+    const h = p.hair | 0, wT = g.half(112); let hairPoly = null;
+    if (h) {
+      const vol = [0, 4, 8, 11, 13, 4, 9, 11][h], rec = h === 5 ? 15 : 0, sw = h === 2 ? 5 : 0;
+      const line0 = spline([[-wT + .5, h === 7 ? 150 : 124], [-wT + 3, 104], [-wT + 7.5, 90 - rec * .3], [-43 + rec * .5, 73 - rec * .9], [-24, 64 - rec * 1.0], [0, 61 - rec * .35], [24, 63 - rec * 1.0 - sw], [43 - rec * .5, 73 - rec * .9 - sw * .4], [wT - 7.5, 90 - rec * .3], [wT - 3, 104], [wT - .5, h === 7 ? 150 : 124]], 10);
+      const sd = vol * .55;
+      const top0 = spline([[-wT - .5, h === 7 ? 152 : 125], [-wT - 1.5 - sd * .5, 106], [-wT - 1 - sd, 80], [-51 - sd, 50 - vol * .4], [-31, 26 - vol * .8], [0, 19 - vol], [31, 26 - vol * .8], [51 + sd, 50 - vol * .4], [wT + 1 + sd, 80], [wT + 1.5 + sd * .5, 106], [wT + .5, h === 7 ? 152 : 125]], 10);
+      const at = (u, v) => { const f = clamp(u, 0, 1) * (line0.length - 1), i = Math.min(line0.length - 2, f | 0), t = f - i; const a = [lerp(line0[i][0], line0[i + 1][0], t), lerp(line0[i][1], line0[i + 1][1], t)], b = [lerp(top0[i][0], top0[i + 1][0], t), lerp(top0[i][1], top0[i + 1][1], t)]; return [lerp(a[0], b[0], v), lerp(a[1], b[1], v)]; };
+      hairPoly = line0.concat(top0.slice().reverse());
+      c.save(); poly(hairPoly); c.closePath(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(); c.globalCompositeOperation = 'source-over'; c.fillStyle = `rgba(0,0,0,${sketch ? (h === 1 ? .42 : .5) : .66})`; c.fill(); c.restore();
+      const strand = (pts, w, a) => { c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = w; poly(pts); c.stroke(); };
+      const path = (u, v, du, dv, cv, n = 7) => { const o = []; for (let k = 0; k <= n; k++) { const t = k / n; o.push(at(u + du * t, clamp(v + dv * t + cv * Math.sin(Math.PI * t), -.12, 1.06))); } return o; };
+      const count = [0, 2300, 780, 1300, 900, 1500, 1100, 800][h], part = .66;
+      for (let k = 0; k < count; k++) {
+        const u = R(), v = R(), sideFade = Math.min(u, 1 - u), a = .3 + R() * .5, w = .45 + R() * .5; let pts;
+        const sg = u < .5 ? -1 : 1;
+        if (h === 1 || h === 5) { const q0 = at(u, v), ang = -Math.PI / 2 + (u - .5) * 1.9 + (R() - .5) * .5; hairStroke(q0[0], q0[1], ang, sideFade < .2 ? 2.6 + R() * 2 : 3.5 + R() * 3.5, .3 * sg, w, a); continue; }
+        if (sideFade < .2 && h !== 7) { const q0 = at(u, v); hairStroke(q0[0], q0[1], Math.PI / 2 + sg * -.12 + (R() - .5) * .3, 5 + R() * 5, sg * .2, w, a); continue; }
+        if (h === 2) pts = u > part ? path(part + R() * .02, .15 + v * .85, (u - part) * 1.25 + .05, -.25 * v, .12) : path(part - R() * .02, .05 + v * .95, -(part - u) * .95 - .04, -.18 * v - .04, .16);
+        else if (h === 3) pts = path(u, -.02 + v * .8, (u - .5) * -.12, .3 + R() * .6, 0);
+        else if (h === 6) { const v0 = 1 - v * .75, uu = .5 + (u - .5) * (1.25 - .55 * v0); pts = path(uu, v0, (uu - .5) * .5 * v0, -v0 - R() * .13, 0); }
+        else if (h === 7) pts = path(.5 + (R() - .5) * .02, .02 + v * .96, sg * (.18 + R() * .34), -.05, .06, 12);
+        else { const q0 = at(u, v), r0 = 1.8 + R() * 3.4, a0 = R() * 6.3; pts = []; for (let m = 0; m <= 12; m++) { const t = m / 12; pts.push([q0[0] + Math.cos(a0 + t * 5.2) * r0 * (1 - t * .35), q0[1] + Math.sin(a0 + t * 5.2) * r0 * (1 - t * .35)]); } }
+        strand(pts, w, a);
+      }
+      if (h === 2 || h === 3 || h > 5) for (let k = 0; k < 520; k++) { const u = R() * .98, v = .8 + R() * .2; strand(path(u, v, .05 * (u < .5 ? -1 : 1), -.04, 0, 5), .5 + R() * .4, .35 + R() * .4); }
+      // light catching the hair, upper left
+      c.save(); c.globalCompositeOperation = 'destination-out';
+      if (h !== 4) for (let k = 0; k < 130; k++) { const u = .24 + R() * .3, v = .42 + R() * .34; const pts = h === 2 || h === 7 ? path(u, v, -.07, -.03, .02) : path(u, v, -.01, .14, 0); c.strokeStyle = `rgba(0,0,0,${.14 + R() * .26})`; c.lineWidth = .7; poly(pts); c.stroke(); }
+      else for (let k = 0; k < 90; k++) { const q0 = at(.2 + R() * .45, .3 + R() * .6), a0 = R() * 6; c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = .8; c.beginPath(); c.arc(q0[0], q0[1], 2 + R() * 2.4, a0, a0 + 2); c.stroke(); }
+      c.restore();
+      // broken outline and flyaways
+      for (let k = 0; k < 200; k++) { const u = .05 + R() * .9, q0 = at(u, .93 + R() * .06), q1 = at(u + .01, 1), ang = Math.atan2(q1[1] - q0[1], q1[0] - q0[0]); hairStroke(q0[0], q0[1], h === 4 ? R() * 6 : (u < .5 ? Math.PI - 1.2 + u * 1.8 : -1.1 + u * 1.9) + (R() - .5) * .5, h === 4 || h === 1 ? 2 + R() * 2.4 : 2 + R() * 2, u < .5 ? 1 : -1, .45, .3 + R() * .3); }
+      for (let k = 0; k < 230; k++) { const u = .16 + R() * .68, q0 = at(u, .02); hairStroke(q0[0], q0[1], h === 6 ? Math.PI / 2 : -Math.PI / 2 + (u - .5) * 2.2 + (h === 2 ? -.8 : 0), 3 + R() * 3.5, .2, .45, .35 + R() * .3); }
+      if (h === 7) [-1, 1].forEach((s) => {
+        for (let k = 0; k < 1000; k++) {
+          const t = R(), y0 = 66 + R() * 84, x0 = s * (g.half(Math.max(y0, 80)) - 1 + t * (y0 < 104 ? 6.5 : 8 + (y0 - 104) * .08)), y1 = Math.min(249, y0 + 60 + R() * 70), x1 = s * (Math.max(g.half(Math.min(y1, 170)) * .9, 44) + t * 26), xm = s * (wT + 3 + t * 17);
+          const pts = spline([[x0, y0], [xm, (y0 + y1) / 2], [x1, y1]], 6).filter((a) => a[1] > g.cy - 4 || Math.abs(a[0]) > g.half(a[1]) - 2 - t * 2); if (pts.length > 2) strand(pts, .5 + R() * .4, .3 + R() * .45);
+        }
+      });
+    } else {
+      const sk = []; for (let y = 92; y >= 21; y -= 1.5) sk.push([-g.half(y), y]); sk.push([0, 20]); const sk2 = sk.slice(0, -1).reverse().map((a) => [-a[0], a[1]]); line(sk.concat(sk2), .85, .7, 0);
+      soft(-14, 40, 1, 1, 0);
+    }
+
+    // --- marks
+    if (p.mole) { c.fillStyle = 'rgba(0,0,0,.9)'; c.beginPath(); c.ellipse(g.ex + 7, 151, 1.5, 1.35, .3, 0, 7); c.fill(); soft(g.ex + 7.4, 151.6, 3, 2.7, .4); }
+    if (p.scar) { const a = [-g.ex - 13, 140], b = [-g.ex - 3, 163]; const sc = spline([a, [-g.ex - 9.5, 150], b], 9); line(sc, 1, .8); line(sc.map((q0) => [q0[0] + 1.8, q0[1] - .3]), .5, .4); for (let k = 3; k < sc.length; k += 4) hairStroke(sc[k][0] - 1.9, sc[k][1] + .9, -.45, 4.4, 0, .5, .6); }
+    if (p.glasses) { [-1, 1].forEach((s) => { c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 1.9; c.beginPath(); c.roundRect(s * g.ex - 17, g.ey - 11, 34, 26, 9); c.stroke(); line([[s * (g.ex + 17), g.ey - 3], [s * (wT + 1), g.ey - 6]], 1.6, .9, 0); }); line(spline([[-g.ex + 17, g.ey - 1], [0, g.ey - 5], [g.ex - 17, g.ey - 1]], 6), 1.6, .95, 0); }
+
+    // --- compose to paper
+    const ctx = canvas.getContext('2d'), img = ctx.createImageData(W, H), D = img.data, ln = c.getImageData(0, 0, W, H).data;
+    const eyeMask = document.createElement('canvas'); eyeMask.width = W; eyeMask.height = H; const em = eyeMask.getContext('2d', { willReadFrequently: true }); em.setTransform(S, 0, 0, S, ox, oy);
+    eyes.forEach((e) => { em.beginPath(); e.up.concat(e.lo).forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.fill(); }); const eyeA = em.getImageData(0, 0, W, H).data;
+    let eaM = null; if (!sketch) { em.clearRect(ox / -S, oy / -S, W / S, H / S); ears.forEach((e) => { em.beginPath(); e.forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.closePath(); em.fill(); }); eaM = em.getImageData(0, 0, W, H).data; }
+    let hm = null;
+    if (hairPoly) { em.setTransform(1, 0, 0, 1, 0, 0); em.clearRect(0, 0, W, H); em.setTransform(S, 0, 0, S, ox, oy); em.beginPath(); hairPoly.forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.fill(); hm = em.getImageData(0, 0, W, H).data; }
+    const so = p.seed * 37;
+    for (let y = 0; y < H; y++) {
+      const gy = y / q, j = Math.min(gh - 2, gy | 0), fy = gy - j;
+      for (let x = 0; x < W; x++) {
+        const gx = x / q, i = Math.min(gw - 2, gx | 0), fx = gx - i, k = j * gw + i, o = (y * W + x) * 4;
+        let t = lerp(lerp(T[k], T[k + 1], fx), lerp(T[k + gw], T[k + gw + 1], fx), fy);
+        let m = lerp(lerp(M[k], M[k + 1], fx), lerp(M[k + gw], M[k + gw + 1], fx), fy);
+        const l = ln[o + 3] / 255, eA = eyeA[o + 3] / 255; if (eA) t = lerp(t, .07, eA); if (hm && hm[o + 3]) t = lerp(t, .1 + t * .3, hm[o + 3] / 255);
+        if (eaM && eaM[o + 3] && m < .9) { t = x > ox ? .4 : .24; m = Math.max(m, eaM[o + 3] / 255); }
+        const nI = wrap(y + so) * N + wrap(x + so), gr = grain[nI];
+        if (sketch) {
+          const a = hatchA[nI], b = hatchB[nI], tt = clamp((t - .1) * 1.08, 0, 1);
+          let ink = smooth(.0, .62, tt * 1.32 - a * .62) * .62 + smooth(.0, .5, tt - .3 - b * .42) * .42 + tt * .1;
+          ink = ink * (.72 + gr * .5);
+          const li = l * (.8 + gr * .36) * (l < .75 ? .8 + hatchA[wrap(y * 2) * N + wrap(x * 2)] * .3 : 1);
+          const v = clamp(1 - (1 - ink) * (1 - clamp(li, 0, 1)), 0, .95);
+          D[o] = 38; D[o + 1] = 36; D[o + 2] = 38; D[o + 3] = v * 255;
+        } else {
+          const tt = clamp((t - .06) * 1.02, 0, 1), v = clamp(1 - (1 - tt * (.82 + gr * .32)) * (1 - l * .94), 0, .97), al = Math.max(clamp(m, 0, 1) * (sketch ? 0 : 1), l);
+          if (!colour) { const base = 238 - v * 212; D[o] = base; D[o + 1] = base * .985; D[o + 2] = base * .965; }
+          else {
+            const s0 = clamp(1 - tt * .92, 0, 1), e1 = eA; let r = lerp(66, 226, Math.pow(s0, .85)), gg = lerp(30, 170, s0), bb = lerp(24, 132, Math.pow(s0, 1.15));
+            if (e1) { r = lerp(r, 226, e1); gg = lerp(gg, 216, e1); bb = lerp(bb, 206, e1); }
+            const lipz = 0; r = lerp(r, 26 + lipz, l * .95); gg = lerp(gg, 18, l * .95); bb = lerp(bb, 18, l * .95); const n0 = (gr - .5) * 9; D[o] = r + n0; D[o + 1] = gg + n0; D[o + 2] = bb + n0;
+          }
+          D[o + 3] = al * 255;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  return { render, HAIR, BEARD, DEF };
+})();
+
+export const { render, HAIR, BEARD, DEF } = FaceEngine;
