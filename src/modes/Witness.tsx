@@ -1,6 +1,6 @@
 import { CATEGORIES } from '../features';
 import { breed, candidateFace, freshPool, groupOf, useCase } from '../store';
-import { Header, Portrait } from '../ui';
+import { drag, Header, Portrait } from '../ui';
 
 const TEXT = {
   en: { other: 'বাংলা', round: 'Round', title: 'Which faces are closest to the person you saw?', help: 'Pick up to three. Small details can wait, they come next.', closeQ: 'How close is the best one?', low: 'Not close', high: 'Very close', saidTitle: 'What you told us', nothing: 'Nothing written down yet.', unsureTitle: 'You weren’t sure about', none: 'None of these', pick: 'Pick a face first', next: 'Show closer faces', refine: 'Work on this one', face: 'Face' },
@@ -51,7 +51,7 @@ export function Witness() {
         <div className="close">
           <h2>{t.closeQ}</h2>
           <div className="big">{s.lang === 'bn' ? `১০-এ ${num(s.close)}` : `${s.close} of 10`}</div>
-          <label className="scale">
+          <label className="scale" onPointerDown={(e) => drag(e, (x, box) => dispatch({ type: 'set', patch: { close: Math.round(Math.max(0, Math.min(1, (x - box.left - 8) / (box.width - 16))) * 10) } }))}>
             <span className="ticks" aria-hidden="true">
               {Array.from({ length: 21 }, (_, i) => <i key={i} className={i === s.close * 2 ? 'now' : i % 2 ? 'half' : ''} style={{ opacity: i === s.close * 2 ? 1 : i < s.close * 2 ? .95 : .45 }} />)}
             </span>

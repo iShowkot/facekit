@@ -236,3 +236,7 @@ canvas.portrait { position: absolute; inset: 0; width: 100%; height: 100%; displ
   .fields { grid-template-columns: minmax(0, 1fr); }
   .box { padding: 18px 14px 14px; }
 }
+
+/* Sliders are moved by pointing anywhere on the bar; the hidden inputs serve the keyboard. */
+.fs, .ruler, .scale { touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.fs input, .ruler input, .scale input { pointer-events: none; }

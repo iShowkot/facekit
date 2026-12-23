@@ -4,7 +4,7 @@ import { varyTex } from '../engine/appearance';
 import { applyPreset, CONTROLS, meanShape, PRESETS, vary } from '../engine/shape';
 import { CATEGORIES, type Category } from '../features';
 import { faceOf, groupOf, useCase, type Reference, type Sure } from '../store';
-import { FillSlider, Header, Icon, Portrait, Seg, ThemeButton } from '../ui';
+import { drag, FillSlider, Header, Icon, Portrait, Seg, ThemeButton } from '../ui';
 
 const THUMB_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: [], age: .15, hair: 0, beard: 0, mole: false, scar: false, glasses: false, seed: 4 };
 const STAGES: readonly (readonly [Stage, string])[] = [['sketch', 'Sketch'], ['shaded', 'Tonal'], ['colour', 'Colour']];
@@ -140,7 +140,14 @@ export function Build() {
         <section className="pn age">
           <h2>Apparent age</h2>
           <div className="big">{years}</div>
-          <label className="ruler">
+          <label className="ruler" onPointerDown={(e) => {
+            // The tape moves with the finger: one tick is one year.
+            const from = years;
+            drag(e, (x, _box, startX) => {
+              const next = Math.max(18, Math.min(75, from - Math.round((x - startX) / 14)));
+              dispatch({ type: 'put', look: { age: (next - 18) / 57 }, what: 'Age changed', key: 'age' });
+            });
+          }}>
             <span className="ticks" aria-hidden="true" style={{ backgroundPositionX: `calc(50% - ${((years - 18) * 14) % 14}px)` }} />
             <span className="needle" aria-hidden="true" />
             <input type="range" min={18} max={75} step={1} value={years} aria-label="Apparent age"

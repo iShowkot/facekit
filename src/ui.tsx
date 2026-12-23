@@ -56,11 +56,30 @@ export function Seg<T extends string>({ label, options, value, onChange, block, 
   );
 }
 
+/**
+ * Follow a finger or mouse across an element. The hidden range inputs stay for the keyboard and
+ * screen readers, but touch browsers only move them when the invisible thumb itself is grabbed,
+ * so pointing is handled here instead.
+ */
+export function drag(e: React.PointerEvent<HTMLElement>, move: (x: number, box: DOMRect, startX: number) => void) {
+  const el = e.currentTarget, box = el.getBoundingClientRect(), startX = e.clientX;
+  el.setPointerCapture(e.pointerId);
+  move(e.clientX, box, startX);
+  const onMove = (ev: PointerEvent) => move(ev.clientX, box, startX);
+  const done = () => { el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', done); el.removeEventListener('pointercancel', done); };
+  el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', done); el.addEventListener('pointercancel', done);
+}
+
 /** Slider whose bar carries its own label and value. Takes and gives 0 to 100. */
 export function FillSlider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   const edge = 38 + value * .62;
   return (
-    <label className="fs">
+    <label className="fs" onPointerDown={(e) => {
+      // The track starts after the label, at 38% of the bar. A press on the label itself changes nothing.
+      const b = e.currentTarget.getBoundingClientRect();
+      if (e.clientX < b.left + b.width * .32) return;
+      drag(e, (x, box) => onChange(Math.round(Math.max(0, Math.min(1, (x - box.left - box.width * .38) / (box.width * .62))) * 100)));
+    }}>
       <span className="dots" aria-hidden="true" />
       <span className="bar" aria-hidden="true" style={{ width: `${edge}%` }} />
       <span className="knob" aria-hidden="true" style={{ left: `calc(${edge}% - 14px)` }} />
