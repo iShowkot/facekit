@@ -19,19 +19,19 @@ A composite helps an investigation when someone who knows the person recognises 
 - Measure open face data (FairFace, CC BY 4.0) in GitHub Actions: `scripts/collect/measure.py`.
 - Build the shape model and preset library: `scripts/collect/build_model.py` writes `src/data/shape-model.json`.
 
-### 2. Engine drawn from real shapes
+### 2. Engine drawn from real shapes (done)
 - Face outline, eyes, brows, nose and lips are drawn from measured contours.
 - Each feature can be moved, resized and tilted, so any placement can be reached.
 - Hundreds of presets per feature, named in plain words, most common South Asian shapes first.
 - Hair, beard and marks stay procedural for now.
 
-### 3. Getting near the face faster
+### 3. Getting near the face faster (done)
 - Witness rounds sample believable faces from the model and mix the picks.
 - Reference image (a CCTV frame) under the sketch, with opacity, size, position and rotation.
 - Variants of one face: beard, glasses, hair, older.
 - Blend the faces built with several witnesses.
 
-### 4. The record
+### 4. The record (done)
 - Change log, witness confidence per feature, public notice in Bangla and English.
 - Case file saved to and loaded from disk, with a password.
 
