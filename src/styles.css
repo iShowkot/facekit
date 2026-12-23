@@ -196,3 +196,43 @@ canvas.portrait { position: absolute; inset: 0; width: 100%; height: 100%; displ
   .paper { order: -1; flex-basis: 100%; }
   .witness aside { flex-basis: 100%; }
 }
+
+/* Phones: one column, the sketch first, features in a row that scrolls sideways. */
+@media (max-width: 640px) {
+  .app { padding: 10px; gap: 10px; }
+  .top { gap: 8px; }
+  .brand { flex: 1 1 0; }
+  .tools { flex: 0 0 auto; gap: 6px; }
+  .modes { order: 3; flex: 1 1 100%; }
+  .modes button { flex: 1; padding: 0; }
+  .round { width: 46px; height: 46px; }
+  .pair button { width: 40px; height: 40px; }
+  .pill { min-height: 46px; padding: 0 16px; }
+  .cols { gap: 10px; }
+  .side, .side.wide { flex-basis: 100%; }
+  .pn { border-radius: 22px; }
+  .stage { gap: 10px; }
+  .sheet { max-width: none; }
+  .dock { flex-wrap: nowrap; justify-content: flex-start; width: 100%; overflow-x: auto; padding: 6px 8px; scrollbar-width: none; }
+  .dock::-webkit-scrollbar { display: none; }
+  .dock .f { flex: 0 0 60px; }
+  .dock .cta { flex: 0 0 auto; min-width: 88px; margin: 0 6px; min-height: 54px; }
+  .presets .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .chips button { min-height: 40px; }
+  .big { font-size: 36px; }
+  .ask h1 { font-size: 24px; }
+  .ask p { font-size: 15px; }
+  .witness { gap: 12px; margin-top: 0; }
+  .witness main { gap: 14px; }
+  .faces { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .face { height: 208px; border-radius: 20px; }
+  .face .in { inset: 8px 8px 0; }
+  .face .badge { right: 8px; top: 8px; width: 32px; height: 32px; line-height: 32px; }
+  .witness aside { border-radius: 26px; padding: 20px 16px 16px; gap: 16px; }
+  .close .big { font-size: 38px; }
+  .paper { min-height: 0; border-radius: 24px; padding: 14px; }
+  .paper .bar { justify-content: center; }
+  .paper .in { height: auto; aspect-ratio: 4 / 5; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .box { padding: 18px 14px 14px; }
+}
