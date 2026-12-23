@@ -82,7 +82,7 @@ export function CaseRecord() {
           <div className="conf">
             {CATEGORIES.map((c) => {
               const v = s.sure[c.name];
-              return <div key={c.name} className={`row ${v ?? 'unset'}`}><span className="fillbar" aria-hidden="true" /><span>{c.name}</span><b>{v ?? 'Not recorded'}</b></div>;
+              return <div key={c.name} className={`row ${v ?? 'unset'}`}><span className="fillbar" aria-hidden="true" /><span>{c.name}</span><b>{v ?? 'Not set'}</b></div>;
             })}
           </div>
         </section>

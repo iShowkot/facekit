@@ -34,9 +34,9 @@ export const CATEGORIES: Category[] = [
   { name: 'Beard', icon: 'M4.500 8c0 9 3 15 8.500 15s8.500-6 8.500-15c-2 4-4 5-8.500 5s-6.500-1-8.500-5zM10.500 17h5', view: [0, 168, 132], thumb: 150,
     lookPresets: BEARD.map((n, i): [string, Partial<Look>] => [n, { beard: i }]).filter(([n]) => n !== 'Moustache') },
   { name: 'Marks', icon: 'M13 3v3M13 20v3M3 13h3M20 13h3M17 13a4 4 0 11-8 0 4 4 0 018 0z', view: [0, 128, 160], thumb: 150,
-    toggles: [['moleCheekL', 'Mole, left cheek'], ['moleCheekR', 'Mole, right cheek'], ['moleLip', 'Mole above the lip'], ['moleNose', 'Mole by the nose'], ['moleChin', 'Mole on the chin'], ['moleBrow', 'Mole above the brow'],
-      ['scarCheekL', 'Scar, left cheek'], ['scarCheekR', 'Scar, right cheek'], ['scarBrow', 'Scar through the brow'], ['scarForehead', 'Scar on the forehead'], ['scarLip', 'Scar on the lip'], ['scarChin', 'Scar on the chin'],
-      ['pocks', 'Pockmarks'], ['freckles', 'Freckles'], ['circles', 'Dark circles'], ['birthmark', 'Birthmark, right cheek'], ['cleftChin', 'Cleft chin'], ['prayerMark', 'Prayer mark on the forehead'], ['foreheadMark', 'Mark between the brows'], ['noseStud', 'Nose stud'],
-      ['glasses', 'Glasses'], ['glassesRound', 'Round glasses'], ['glassesThick', 'Thick-framed glasses'], ['sunglasses', 'Sunglasses']],
+    toggles: [['moleCheekL', 'Mole, left cheek'], ['moleCheekR', 'Mole, right cheek'], ['moleLip', 'Mole above lip'], ['moleNose', 'Mole by nose'], ['moleChin', 'Mole on chin'], ['moleBrow', 'Mole above brow'],
+      ['scarCheekL', 'Scar, left cheek'], ['scarCheekR', 'Scar, right cheek'], ['scarBrow', 'Scar through brow'], ['scarForehead', 'Scar on forehead'], ['scarLip', 'Scar on lip'], ['scarChin', 'Scar on chin'],
+      ['pocks', 'Pockmarks'], ['freckles', 'Freckles'], ['circles', 'Dark circles'], ['birthmark', 'Birthmark'], ['cleftChin', 'Cleft chin'], ['prayerMark', 'Prayer mark'], ['foreheadMark', 'Mark between brows'], ['noseStud', 'Nose stud'],
+      ['glasses', 'Glasses'], ['glassesRound', 'Round glasses'], ['glassesThick', 'Thick glasses'], ['sunglasses', 'Sunglasses']],
     lookPresets: [['Clear', { marks: [], mole: false, scar: false, glasses: false }]] },
 ];

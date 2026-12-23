@@ -9,7 +9,7 @@ import { drag, FillSlider, Header, Icon, Portrait, Seg, ThemeButton } from '../u
 const THUMB_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: [], age: .15, hair: 0, beard: 0, mole: false, scar: false, glasses: false, seed: 4 };
 const STAGES: readonly (readonly [Stage, string])[] = [['sketch', 'Sketch'], ['shaded', 'Tonal'], ['colour', 'Colour']];
 const SURE: readonly Sure[] = ['Guessing', 'Fairly', 'Certain'];
-const PER_PAGE = 8;
+const PER_PAGE = 9;
 const REF_ICON = 'M4 5h16v14H4zM4 15l4.500-4.500 4 4 3-3L20 16M15.500 9.500h.01';
 
 /** Shrink a chosen picture so it fits in the browser's storage, and read it as a data URL. */
@@ -68,6 +68,19 @@ export function Build() {
     </button>
   );
   const ref = s.ref;
+  // A long list of switches (marks) goes in the left panel as compact buttons, so nothing needs scrolling.
+  const longList = (cat.toggles?.length ?? 0) > 4;
+  const toggleButton = ([k, label]: [string, string], compact: boolean) => {
+    // "glasses" and "flip" are plain settings; everything else is a named mark.
+    const plain = k === 'glasses' || k === 'flip', list = look.marks ?? [];
+    const on = plain ? Boolean(look[k as 'glasses' | 'flip']) : list.includes(k);
+    const change: Partial<Look> = plain ? { [k]: !on } : { marks: on ? list.filter((m) => m !== k) : [...list, k] };
+    return (
+      <button key={k} className={compact ? 'pillsw' : 'switch'} role="switch" aria-checked={on} onClick={() => dispatch({ type: 'put', look: change, what: `${label} ${on ? 'removed' : 'added'}` })}>
+        {compact ? label : <><span>{label}</span><span className="track" aria-hidden="true"><span /></span></>}
+      </button>
+    );
+  };
 
   return <>
     <Header>
@@ -89,8 +102,9 @@ export function Build() {
           {ref && <button className="plain" onClick={() => dispatch({ type: 'set', patch: { ref: null } })}>Remove the picture</button>}
         </section>
       ) : (
-        <section className="pn presets side" aria-label={`${cat.name} presets`}>
-          <div className="head"><h2>{cat.name}</h2><span>{shown.length} {shown.length === 1 ? 'shape' : 'shapes'}</span></div>
+        <section className={`pn presets side${longList ? ' list' : ''}`} aria-label={`${cat.name} presets`}>
+          <div className="head"><h2>{cat.name}</h2>{longList ? <button className="clear" onClick={all[0]?.pick}>Clear all</button> : <span>{shown.length} {shown.length === 1 ? 'shape' : 'shapes'}</span>}</div>
+          {longList && <div className="pills">{cat.toggles!.map((t) => toggleButton(t, true))}</div>}
           {vocabulary.length > 0 && (
             <div className="chips" role="group" aria-label="Narrow the list">
               {vocabulary.map((w) => (
@@ -178,17 +192,8 @@ export function Build() {
               <FillSlider key={k} label={label} value={Math.round(((look[k] as number | undefined) ?? (k === 'grey' ? 0 : .5)) * 100)}
                 onChange={(v) => dispatch({ type: 'put', look: { [k]: v / 100 }, what: `${cat.name} adjusted`, key: `look.${k}` })} />
             ))}
-            {cat.toggles?.map(([k, label]) => {
-              // "glasses" and "flip" are plain settings; everything else is a named mark.
-              const plain = k === 'glasses' || k === 'flip', list = look.marks ?? [];
-              const on = plain ? Boolean(look[k as 'glasses' | 'flip']) : list.includes(k);
-              const change: Partial<Look> = plain ? { [k]: !on } : { marks: on ? list.filter((m) => m !== k) : [...list, k] };
-              return <button key={k} className="switch" role="switch" aria-checked={on}
-                onClick={() => dispatch({ type: 'put', look: change, what: `${label} ${on ? 'removed' : 'added'}` })}>
-                <span>{label}</span><span className="track" aria-hidden="true"><span /></span>
-              </button>;
-            })}
-            {!cat.feature && !cat.toggles && <p className="hint">Pick a preset on the left.</p>}
+            {!longList && cat.toggles?.map((t) => toggleButton(t, false))}
+            {!cat.feature && !cat.toggles && !cat.lookSliders && <p className="hint">Pick a preset on the left.</p>}
             <div className="sure">
               <h3>How sure is the witness of the {lower}?</h3>
               <Seg block label="Witness certainty" options={SURE} value={s.sure[cat.name]} onChange={(v) => dispatch({ type: 'set', patch: { sure: { ...s.sure, [cat.name]: v } } })} />
