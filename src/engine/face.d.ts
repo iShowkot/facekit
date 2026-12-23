@@ -4,6 +4,8 @@ export interface Look {
   /** Cheekbone relief, eyelid fold, brow darkness, nose bridge height and age, each 0 to 1. */
   cheek: number; lid: number; browDark: number; bridge: number; age: number;
   hair: number; beard: number;
+  /** Which average appearance to start from, and this face's weights on the main variations. */
+  group: 'sa_m' | 'sa_f'; tex: number[];
   mole: boolean; scar: boolean; glasses: boolean; seed: number;
 }
 export interface Face extends Look { shape: Shape }
@@ -12,5 +14,6 @@ export type Stage = 'sketch' | 'shaded' | 'colour';
 export type View = [number, number, number];
 export interface RenderOptions extends Partial<Face> { shape: Shape; stage?: Stage; view?: View }
 export function render(canvas: HTMLCanvasElement, options: RenderOptions, width: number, height: number): void;
+export function setAppearance(data: unknown): void;
 export const HAIR: string[];
 export const BEARD: string[];

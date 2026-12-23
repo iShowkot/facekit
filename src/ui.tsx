@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { appearanceReady, onAppearance } from './engine/appearance';
 import { render, type Face, type Stage, type View } from './engine/face';
 import { useCase, type Mode } from './store';
 
@@ -26,7 +27,8 @@ export function Portrait({ face, stage = 'sketch', view, decorative }: { face: F
     pending.current.timer = window.setTimeout(fine, 220);
   }, []);
 
-  const key = JSON.stringify([face, stage, view]);
+  const looks = useSyncExternalStore(onAppearance, appearanceReady);
+  const key = JSON.stringify([face, stage, view, looks]);
   useEffect(() => { draw(drawn.current); drawn.current = true; }, [key, draw]);
   useEffect(() => {
     const el = ref.current, p = pending.current;

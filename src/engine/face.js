@@ -5,7 +5,7 @@ const FaceEngine = (() => {
   const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const DEF = { shape: null, cheek: .5, lid: .3, browDark: .68, bridge: .68, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
+  const DEF = { shape: null, cheek: .5, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: null, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
   // The half-face lines a shape holds, in order, with their point counts. Must match build_model.py.
   const LAYOUT = [['oval', 19], ['eyeU', 9], ['eyeL', 9], ['browU', 5], ['browL', 5], ['noseM', 10], ['noseS', 7], ['lipOU', 6], ['lipOL', 6], ['lipIU', 6], ['lipIL', 6]];
   const UNIT = 57, EYE_Y = 114;   // drawing units per eye-to-eye distance, and the eye line
@@ -57,6 +57,42 @@ const FaceEngine = (() => {
       }
     }
     out.push(pts[pts.length - 1].slice()); return out;
+  }
+
+  // Real face appearance learned from the data (scripts/collect/appearance.py), set once loaded.
+  let LOOKS = null;
+  function setAppearance(a) { LOOKS = a; }
+  // The grey face for this sketch: its group's average plus its own mix of the main variations.
+  function textureCanvas(p) {
+    const A = LOOKS, mean = A.means[p.group] || A.means.sa_m, tex = p.tex || [], n = A.half.length, v = new Float32Array(n);
+    for (let i = 0; i < n; i++) v[i] = mean[i] / 127 * A.meanRange;
+    for (let k = 0; k < tex.length && k < A.modes; k++) { const c = tex[k] * A.scale[k] / 127, off = k * n; if (c) for (let i = 0; i < n; i++) v[i] += c * A.comps[off + i]; }
+    const cv = document.createElement('canvas'); cv.width = A.w; cv.height = A.h;
+    const cx = cv.getContext('2d'), img = cx.createImageData(A.w, A.h), hw = A.w / 2;
+    for (let i = 0; i < n; i++) {
+      const q = A.half[i], y = (q / hw) | 0, x = q % hw, dark = clamp((.95 - v[i]) * .3, 0, 1) * 255;
+      for (const xx of [x, A.w - 1 - x]) { const o = (y * A.w + xx) * 4; img.data[o] = dark; img.data[o + 3] = 255; }
+    }
+    cx.putImageData(img, 0, 0); return cv;
+  }
+  // Stretch that grey face onto this sketch's own feature positions, triangle by triangle.
+  function warpTexture(g, W, H, S, ox, oy, p) {
+    const A = LOOKS, tex = textureCanvas(p), out = document.createElement('canvas'); out.width = W; out.height = H;
+    const c = out.getContext('2d', { willReadFrequently: true }), dst = [];
+    for (const [name] of LAYOUT) for (const q of g.L[name]) dst.push([q[0] * S + ox, q[1] * S + oy]);
+    for (const i of A.mirror) dst.push([2 * ox - dst[i][0], dst[i][1]]);
+    for (let t = 0; t < A.tris.length; t += 3) {
+      const i0 = A.tris[t], i1 = A.tris[t + 1], i2 = A.tris[t + 2];
+      const x0 = A.tex[i0 * 2], y0 = A.tex[i0 * 2 + 1], x1 = A.tex[i1 * 2] - x0, y1 = A.tex[i1 * 2 + 1] - y0, x2 = A.tex[i2 * 2] - x0, y2 = A.tex[i2 * 2 + 1] - y0;
+      const [u0, v0] = dst[i0], u1 = dst[i1][0] - u0, v1 = dst[i1][1] - v0, u2 = dst[i2][0] - u0, v2 = dst[i2][1] - v0;
+      const den = x1 * y2 - x2 * y1; if (Math.abs(den) < 1e-6) continue;
+      const a = (u1 * y2 - u2 * y1) / den, b = (u2 * x1 - u1 * x2) / den, d = (v1 * y2 - v2 * y1) / den, e = (v2 * x1 - v1 * x2) / den;
+      const mx = u0 + (u1 + u2) / 3, my = v0 + (v1 + v2) / 3;
+      c.save(); c.beginPath();
+      [[u0, v0], [u0 + u1, v0 + v1], [u0 + u2, v0 + v2]].forEach((q, k) => { const dx = q[0] - mx, dy = q[1] - my, l = Math.hypot(dx, dy) || 1, x = q[0] + dx / l * .9, y = q[1] + dy / l * .9; k ? c.lineTo(x, y) : c.moveTo(x, y); });
+      c.closePath(); c.clip(); c.setTransform(a, d, b, e, u0 - a * x0 - b * y0, v0 - d * x0 - e * y0); c.drawImage(tex, -.5, -.5); c.restore();
+    }
+    return c.getImageData(0, 0, W, H).data;
   }
 
   function geometry(p) {
@@ -322,6 +358,7 @@ const FaceEngine = (() => {
     let eaM = null; if (!sketch) { em.clearRect(ox / -S, oy / -S, W / S, H / S); ears.forEach((e) => { em.beginPath(); e.forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.closePath(); em.fill(); }); eaM = em.getImageData(0, 0, W, H).data; }
     let hm = null;
     if (hairPoly) { em.setTransform(1, 0, 0, 1, 0, 0); em.clearRect(0, 0, W, H); em.setTransform(S, 0, 0, S, ox, oy); em.beginPath(); hairPoly.forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.fill(); hm = em.getImageData(0, 0, W, H).data; }
+    const lk = LOOKS ? warpTexture(g, W, H, S, ox, oy, p) : null;
     const so = p.seed * 37;
     for (let y = 0; y < H; y++) {
       const gy = y / q, j = Math.min(gh - 2, gy | 0), fy = gy - j;
@@ -329,11 +366,11 @@ const FaceEngine = (() => {
         const gx = x / q, i = Math.min(gw - 2, gx | 0), fx = gx - i, k = j * gw + i, o = (y * W + x) * 4;
         let t = lerp(lerp(T[k], T[k + 1], fx), lerp(T[k + gw], T[k + gw + 1], fx), fy);
         let m = lerp(lerp(M[k], M[k + 1], fx), lerp(M[k + gw], M[k + gw + 1], fx), fy);
-        const l = ln[o + 3] / 255, eA = eyeA[o + 3] / 255; if (eA) t = lerp(t, .07, eA); if (hm && hm[o + 3]) t = lerp(t, .1 + t * .3, hm[o + 3] / 255);
+        const l = ln[o + 3] / 255, eA = eyeA[o + 3] / 255; if (lk && lk[o + 3]) { const a = lk[o + 3] / 255; t = lerp(Math.max(t, .14), lk[o] / 255, a); m = Math.max(m, a); } else if (lk && m > 0) t = Math.max(t, .14); if (eA) t = lerp(t, .1, eA * (lk ? .6 : 1)); if (hm && hm[o + 3]) t = lerp(t, .1 + t * .3, hm[o + 3] / 255);
         if (eaM && eaM[o + 3] && m < .9) { t = x > ox ? .4 : .24; m = Math.max(m, eaM[o + 3] / 255); }
         const nI = wrap(y + so) * N + wrap(x + so), gr = grain[nI];
         if (sketch) {
-          const a = hatchA[nI], b = hatchB[nI], tt = clamp((t - .1) * 1.08, 0, 1);
+          const a = hatchA[nI], b = hatchB[nI], tt = lk ? clamp((t - .07) * 1.3, 0, 1) : clamp((t - .1) * 1.08, 0, 1);
           let ink = smooth(.0, .62, tt * 1.32 - a * .62) * .62 + smooth(.0, .5, tt - .3 - b * .42) * .42 + tt * .1;
           ink = ink * (.72 + gr * .5);
           const li = l * (.8 + gr * .36) * (l < .75 ? .8 + hatchA[wrap(y * 2) * N + wrap(x * 2)] * .3 : 1);
@@ -353,7 +390,7 @@ const FaceEngine = (() => {
     }
     ctx.putImageData(img, 0, 0);
   }
-  return { render, HAIR, BEARD, DEF };
+  return { render, HAIR, BEARD, DEF, setAppearance };
 })();
 
-export const { render, HAIR, BEARD, DEF } = FaceEngine;
+export const { render, HAIR, BEARD, DEF, setAppearance } = FaceEngine;

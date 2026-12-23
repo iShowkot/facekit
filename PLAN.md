@@ -25,6 +25,10 @@ A composite helps an investigation when someone who knows the person recognises 
 - Hundreds of presets per feature, named in plain words, most common South Asian shapes first.
 - Hair, beard and marks stay procedural for now.
 
+### 2b. Appearance from real faces (done)
+- The shading of every face comes from the averaged appearance of real faces, starting from the South Asian average, plus 48 main variations.
+- `scripts/collect/appearance.py` builds it; `data/mean-faces.png` shows the averages.
+
 ### 3. Getting near the face faster (done)
 - Witness rounds sample believable faces from the model and mix the picks.
 - Reference image (a CCTV frame) under the sketch, with opacity, size, position and rotation.

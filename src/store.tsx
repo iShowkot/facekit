@@ -1,6 +1,9 @@
 import { createContext, useContext, useEffect, useReducer, type Dispatch, type ReactNode } from 'react';
 import type { Face, Look, Shape, Stage } from './engine/face';
-import { adjusted, meanShape, mixCodes, sampleCode, shapeFromCode, type Adjust, type Group } from './engine/shape';
+import { mixTex, sampleTex } from './engine/appearance';
+import { adjusted, meanShape, mixCodes, sampleCode, shapeFromCode, type Adjust } from './engine/shape';
+
+type Group = 'sa_m' | 'sa_f';
 
 export type Mode = 'build' | 'witness' | 'case';
 export type Sure = 'Guessing' | 'Fairly' | 'Certain';
@@ -9,7 +12,7 @@ export type Who = 'officer' | 'witness';
 export interface Sketch { shape: Shape; adj: Adjust; look: Look }
 export interface LogEntry { t: number; what: string; who: Who; sketch: Sketch }
 /** A face offered to the witness, kept as weights on the model's modes. */
-export interface Candidate { code: number[]; seed: number }
+export interface Candidate { code: number[]; tex: number[]; seed: number }
 /** A photo or CCTV frame shown under the sketch. Sizes and offsets are relative to the sheet. */
 export interface Reference { src: string; show: boolean; opacity: number; size: number; rot: number; x: number; y: number }
 
@@ -57,13 +60,13 @@ export const faceOf = (k: Sketch): Face => ({ ...k.look, shape: adjusted(k.shape
 export const groupOf = (s: Pick<State, 'sex'>): Group => (s.sex === 'female' ? 'sa_f' : 'sa_m');
 const newSeed = () => 10 + Math.floor(Math.random() * 900);
 
-export const freshPool = (g: Group): Candidate[] => Array.from({ length: 8 }, () => ({ code: sampleCode(g, 1.15), seed: newSeed() }));
+export const freshPool = (g: Group): Candidate[] => Array.from({ length: 8 }, () => ({ code: sampleCode(g, 1.15), tex: sampleTex(g, .55), seed: newSeed() }));
 /** Keep the picked faces and fill the rest with mixes of them. */
-export const breed = (parents: Candidate[], spread: number): Candidate[] =>
-  Array.from({ length: 8 }, (_, i) => parents[i] ?? { code: mixCodes(parents.map((p) => p.code), spread), seed: newSeed() });
-export const candidateFace = (c: Candidate, look: Look): Face => ({ ...look, seed: c.seed, shape: shapeFromCode(c.code) });
+export const breed = (parents: Candidate[], g: Group, spread: number): Candidate[] =>
+  Array.from({ length: 8 }, (_, i) => parents[i] ?? { code: mixCodes(parents.map((p) => p.code), spread), tex: mixTex(parents.map((p) => p.tex ?? []), g, spread * .4), seed: newSeed() });
+export const candidateFace = (c: Candidate, look: Look): Face => ({ ...look, seed: c.seed, tex: c.tex ?? [], shape: shapeFromCode(c.code) });
 
-const START_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, age: .3, hair: 1, beard: 0, mole: false, scar: false, glasses: false, seed: 7 };
+const START_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: [], age: .3, hair: 1, beard: 0, mole: false, scar: false, glasses: false, seed: 7 };
 const fresh = (): State => ({
   theme: 'light', lang: 'en', mode: 'build', stage: 'sketch', sketch: { shape: meanShape('sa_m'), adj: {}, look: START_LOOK },
   past: [], future: [], version: 1, picked: {}, sure: {}, log: [], caseId: '', kind: 'Missing person', sex: 'male', witness: '',
@@ -103,7 +106,7 @@ export function caseData(s: State): Partial<State> {
 }
 
 // The case lives only in this browser. Nothing is sent anywhere.
-const KEY = 'facekit.case.v2';
+const KEY = 'facekit.case.v3';
 function load(): State {
   try {
     const raw = localStorage.getItem(KEY);

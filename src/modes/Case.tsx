@@ -73,7 +73,7 @@ export function CaseRecord() {
             <label>Witness<input value={s.witness} onChange={(e) => set({ witness: e.target.value })} /></label>
           </div>
           <div className="no-print"><Seg block label="Case type" options={['Missing person', 'Suspect'] as const} value={s.kind as 'Missing person' | 'Suspect'} onChange={(kind) => set({ kind })} /></div>
-          <div className="no-print"><Seg block label="Sex" options={SEXES} value={s.sex} onChange={(sex) => set({ sex })} /></div>
+          <div className="no-print"><Seg block label="Sex" options={SEXES} value={s.sex} onChange={(sex) => dispatch({ type: 'put', look: { group: sex === 'female' ? 'sa_f' : 'sa_m' }, what: `Recorded as a ${sex === 'female' ? 'woman' : 'man'}`, extra: { sex } })} /></div>
           <label className="desc">Description, in the witness’s words<textarea rows={4} value={s.description} onChange={(e) => set({ description: e.target.value })} /></label>
           <label className="desc no-print">Who to contact, for the public notice<textarea rows={2} value={s.contact} onChange={(e) => set({ contact: e.target.value })} /></label>
         </section>

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import type { Face, Look, Stage } from '../engine/face';
+import { varyTex } from '../engine/appearance';
 import { applyPreset, CONTROLS, meanShape, PRESETS, vary } from '../engine/shape';
 import { CATEGORIES, type Category } from '../features';
 import { faceOf, groupOf, useCase, type Reference, type Sure } from '../store';
 import { FillSlider, Header, Icon, Portrait, Seg, ThemeButton } from '../ui';
 
-const THUMB_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, age: .15, hair: 0, beard: 0, mole: false, scar: false, glasses: false, seed: 4 };
+const THUMB_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: [], age: .15, hair: 0, beard: 0, mole: false, scar: false, glasses: false, seed: 4 };
 const STAGES: readonly (readonly [Stage, string])[] = [['sketch', 'Sketch'], ['shaded', 'Tonal'], ['colour', 'Colour']];
 const SURE: readonly Sure[] = ['Guessing', 'Fairly', 'Certain'];
 const PER_PAGE = 8;
@@ -45,10 +46,10 @@ export function Build() {
   const all = useMemo(() => {
     if (cat.feature) {
       const f = cat.feature;
-      return PRESETS[f].map((p, i) => ({ id: String(i), name: p.name, face: { ...THUMB_LOOK, shape: applyPreset(base, f, p) } as Face,
+      return PRESETS[f].map((p, i) => ({ id: String(i), name: p.name, face: { ...THUMB_LOOK, group: groupOf(s), shape: applyPreset(base, f, p) } as Face,
         pick: () => dispatch({ type: 'put', shape: applyPreset(s.sketch.shape, f, p), what: `${cat.name} set to ${p.name}`, extra: { picked: { ...s.picked, [cat.name]: String(i) } } }) }));
     }
-    return (cat.lookPresets ?? []).map(([name, v]) => ({ id: name, name, face: { ...THUMB_LOOK, hair: cat.name === 'Hair' ? 0 : 1, ...v, shape: base } as Face,
+    return (cat.lookPresets ?? []).map(([name, v]) => ({ id: name, name, face: { ...THUMB_LOOK, group: groupOf(s), hair: cat.name === 'Hair' ? 0 : 1, ...v, shape: base } as Face,
       pick: () => dispatch({ type: 'put', look: v, what: `${cat.name} set to ${name.toLowerCase()}`, extra: { picked: { ...s.picked, [cat.name]: name } } }) }));
   }, [cat, base, s.sketch.shape, s.picked, dispatch]);
   const vocabulary = useMemo(() => (cat.feature ? [...new Set(PRESETS[cat.feature].flatMap((p) => p.name.split(', ').map((w) => w.replace(/^(very|slightly) /, ''))))].filter((w) => w !== 'average').sort() : []), [cat]);
@@ -130,7 +131,7 @@ export function Build() {
         </div>
         <nav aria-label="Features" className="pn dock">
           {CATEGORIES.slice(0, 4).map(dockButton)}
-          <button className="cta" onClick={() => dispatch({ type: 'put', shape: vary(s.sketch.shape, .45), what: 'Tried a variation', extra: { picked: {}, version: s.version + 1 } })}>Vary</button>
+          <button className="cta" onClick={() => dispatch({ type: 'put', shape: vary(s.sketch.shape, .45), look: { tex: varyTex(look.tex ?? [], look.group ?? 'sa_m', .25) }, what: 'Tried a variation', extra: { picked: {}, version: s.version + 1 } })}>Vary</button>
           {CATEGORIES.slice(4).map(dockButton)}
         </nav>
       </main>

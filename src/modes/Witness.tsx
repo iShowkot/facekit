@@ -18,8 +18,8 @@ export function Witness() {
   const look = s.sketch.look;
   const toggle = (i: number) => dispatch({ type: 'set', patch: { chosen: s.chosen.includes(i) ? s.chosen.filter((q) => q !== i) : n < 3 ? [...s.chosen, i] : s.chosen } });
   // The closer the witness says the best face is, the less the next round strays.
-  const next = () => dispatch({ type: 'set', patch: { pool: breed(s.chosen.map((i) => s.pool[i]), .9 - s.close * .07), chosen: [], round: s.round + 1 } });
-  const refine = () => dispatch({ type: 'put', shape: candidateFace(s.pool[s.chosen[0]], look).shape, adj: {}, freshAdj: true, look: { seed: s.pool[s.chosen[0]].seed }, what: `Started from a round ${s.round} pick`, who: 'witness', extra: { mode: 'build', picked: {}, version: s.version + 1 } });
+  const next = () => dispatch({ type: 'set', patch: { pool: breed(s.chosen.map((i) => s.pool[i]), groupOf(s), .9 - s.close * .07), chosen: [], round: s.round + 1 } });
+  const refine = () => dispatch({ type: 'put', shape: candidateFace(s.pool[s.chosen[0]], look).shape, adj: {}, freshAdj: true, look: { seed: s.pool[s.chosen[0]].seed, tex: s.pool[s.chosen[0]].tex ?? [] }, what: `Started from a round ${s.round} pick`, who: 'witness', extra: { mode: 'build', picked: {}, version: s.version + 1 } });
 
   return <>
     <Header lead={<div className="rounds">
