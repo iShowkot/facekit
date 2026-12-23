@@ -46,8 +46,6 @@ def measures(X):
     oval, eu, el = line(X, "oval"), line(X, "eyeU"), line(X, "eyeL")
     bu, bl, nm, ns = line(X, "browU"), line(X, "browL"), line(X, "noseM"), line(X, "noseS")
     ou, ol = line(X, "lipOU"), line(X, "lipOL")
-    upper = nm[:, 9, 1] - 0  # placeholder to keep shapes obvious below
-    del upper
     return {
         "face": [("narrow", "wide", -oval[:, 8, 0]), ("tapered jaw", "square jaw", -oval[:, 12, 0] / -oval[:, 8, 0]),
                  ("short", "long", oval[:, 18, 1] - oval[:, 0, 1]), ("pointed chin", "broad chin", -oval[:, 15, 0])],
@@ -122,11 +120,10 @@ def main(src="work/measurements.npz", out="src/data/shape-model.json"):
             m = who == j
             if m.sum() < 15:      # a preset must be the average of many people, never one person
                 continue
-            tags = []
-            for lo, hi, zz in z:
-                s = float(zz[m].mean())
-                if abs(s) > .7:
-                    tags.append(("very " if abs(s) > 1.6 else "") + (hi if s > 0 else lo))
+            scores = sorted(((float(zz[m].mean()), lo, hi) for lo, hi, zz in z), key=lambda t: -abs(t[0]))
+            tags = [("very " if abs(s) > 1.5 else "") + (hi if s > 0 else lo) for s, lo, hi in scores if abs(s) > .55][:3]
+            if not tags and abs(scores[0][0]) > .25:   # nothing stands out: name the strongest lean
+                tags = ["slightly " + (scores[0][2] if scores[0][0] > 0 else scores[0][1])]
             found.append({"name": ", ".join(tags) or "average", "n": int(m.sum()), "sa": int((m & sa).sum()), "p": r(V[m].mean(0))})
         # Most common among South Asian faces first.
         found.sort(key=lambda c: (-c["sa"], -c["n"]))

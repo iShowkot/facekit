@@ -3,7 +3,7 @@ import { render, type Face, type Stage, type View } from './engine/face';
 import { useCase, type Mode } from './store';
 
 /** A face drawn by the engine, sized by its parent (which must be positioned). */
-export function Portrait({ face, stage = 'sketch', view }: { face: Face; stage?: Stage; view?: View }) {
+export function Portrait({ face, stage = 'sketch', view, decorative }: { face: Face; stage?: Stage; view?: View; decorative?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const latest = useRef({ face, stage, view });
   latest.current = { face, stage, view };
@@ -37,7 +37,7 @@ export function Portrait({ face, stage = 'sketch', view }: { face: Face; stage?:
     return () => { ro.disconnect(); cancelAnimationFrame(p.raf); clearTimeout(p.timer); };
   }, [draw]);
 
-  return <canvas ref={ref} className="portrait" role="img" aria-label="Composite face" />;
+  return decorative ? <canvas ref={ref} className="portrait" aria-hidden="true" /> : <canvas ref={ref} className="portrait" role="img" aria-label="Composite face" />;
 }
 
 export function Seg<T extends string>({ label, options, value, onChange, block, disabled }: {

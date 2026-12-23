@@ -1,17 +1,16 @@
-export interface Face {
-  faceW: number; jaw: number; chin: number; cheek: number;
-  eyeSize: number; eyeTilt: number; eyeGap: number; lid: number;
-  browY: number; browThick: number; browArch: number;
-  noseW: number; noseL: number; bridge: number;
-  lip: number; mouthW: number;
-  age: number; hair: number; beard: number;
+/** A face outline in eye units: the left half of the face as flat [x0, y0, x1, y1, ...]. */
+export type Shape = number[];
+export interface Look {
+  /** Cheekbone relief, eyelid fold, brow darkness, nose bridge height and age, each 0 to 1. */
+  cheek: number; lid: number; browDark: number; bridge: number; age: number;
+  hair: number; beard: number;
   mole: boolean; scar: boolean; glasses: boolean; seed: number;
 }
+export interface Face extends Look { shape: Shape }
 export type Stage = 'sketch' | 'shaded' | 'colour';
-/** Centre x, centre y and width of a close-up, in face units. */
+/** Centre x, centre y and width of a close-up, in drawing units. */
 export type View = [number, number, number];
-export interface RenderOptions extends Partial<Face> { stage?: Stage; view?: View }
+export interface RenderOptions extends Partial<Face> { shape: Shape; stage?: Stage; view?: View }
 export function render(canvas: HTMLCanvasElement, options: RenderOptions, width: number, height: number): void;
 export const HAIR: string[];
 export const BEARD: string[];
-export const DEF: Face & { stage: Stage };

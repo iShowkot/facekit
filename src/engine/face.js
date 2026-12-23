@@ -1,11 +1,14 @@
-// Prototype face engine: one relief model lit three ways (sketch, tonal, colour).
-// Carried over from the UI prototype; due to be replaced by the full engine.
+// Face engine. Draws a face from measured contours (see scripts/collect) and lights one
+// relief model three ways: pencil sketch, tonal and colour.
 const FaceEngine = (() => {
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const DEF = { faceW: .5, jaw: .5, chin: .5, cheek: .5, eyeSize: .5, eyeTilt: .5, eyeGap: .5, lid: .4, browY: .5, browThick: .55, browArch: .5, noseW: .5, noseL: .5, bridge: .5, lip: .5, mouthW: .5, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
+  const DEF = { shape: null, cheek: .5, lid: .4, browDark: .55, bridge: .5, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
+  // The half-face lines a shape holds, in order, with their point counts. Must match build_model.py.
+  const LAYOUT = [['oval', 19], ['eyeU', 9], ['eyeL', 9], ['browU', 5], ['browL', 5], ['noseM', 10], ['noseS', 7], ['lipOU', 6], ['lipOL', 6], ['lipIU', 6], ['lipIL', 6]];
+  const UNIT = 57, EYE_Y = 114;   // drawing units per eye-to-eye distance, and the eye line
 
   // stroke-direction noise, shared by every face
   const N = 512; let hatchA, hatchB, grain;
@@ -57,11 +60,30 @@ const FaceEngine = (() => {
   }
 
   function geometry(p) {
-    const fw = 56 + p.faceW * 12, jw = 36 + p.jaw * 17, cy = 206 + p.chin * 13, chinW = 13 + p.jaw * 9;
-    const half = curve([[19.6, 0], [20, 7], [21.2, 14], [24, 23.5], [31, 38], [46, 51], [68, fw - 2], [95, fw], [122, fw - 1], [146, lerp(fw - 5, jw + 9, .45)], [168, jw + 5], [186, jw - 4], [cy - 9, chinW + 5], [cy - 2.6, chinW - 1.5], [cy + .3, chinW - 7], [cy + 1.4, chinW - 13.5], [cy + 1.6, 0]]);
-    const ex = 25 + p.eyeGap * 7, ey = 114, ew = 11.5 + p.eyeSize * 3.6, eh = 4 + p.eyeSize * 3, tilt = (p.eyeTilt - .5) * 7;
-    const by = 99 - p.browY * 6, nb = 150 + (p.noseL - .5) * 11, nw = 9.5 + p.noseW * 6, my = nb + 23 + (p.chin - .5) * 3, mw = 17 + p.mouthW * 8, lf = 2.6 + p.lip * 3.6;
-    return { fw, jw, cy, chinW, half, ex, ey, ew, eh, tilt, by, nb, nw, my, mw, lf };
+    // Shapes are stored for the left half of the face in eye units; x = 0 is the midline.
+    const L = {}; let i = 0;
+    for (const [name, n] of LAYOUT) { L[name] = []; for (let k = 0; k < n; k++, i++) L[name].push([p.shape[i * 2] * UNIT, EYE_Y + p.shape[i * 2 + 1] * UNIT]); }
+    const mirror = (pts) => pts.concat(pts.slice(0, -1).reverse().map((a) => [-a[0], a[1]]));
+    // Head outline: the measured face edge from the temple down, a skull dome above it.
+    const ov = L.oval, side = spline(ov.slice(6).map((a) => [Math.abs(a[0]), a[1]]), 6);
+    const yJoin = ov[6][1], wJoin = Math.abs(ov[6][0]), yTop = ov[0][1] - 47, cy = ov[18][1];
+    const half = (y) => {
+      if (y <= yTop || y > cy + .4) return 0;
+      if (y < yJoin) { const t = (y - yTop) / (yJoin - yTop); return wJoin * Math.pow(1 - Math.pow(1 - t, 2.3), 1 / 2.3); }
+      for (let k = 0; k < side.length - 1; k++) if (y <= side[k + 1][1]) return Math.max(0, lerp(side[k][0], side[k + 1][0], clamp((y - side[k][1]) / (side[k + 1][1] - side[k][1] || 1), 0, 1)));
+      return 0;
+    };
+    const eu = L.eyeU, el = L.eyeL, inn = eu[8], out = eu[0];
+    for (const lid of [eu, el]) lid.forEach((a, k) => { const axis = lerp(out[1], inn[1], k / 8); a[1] = axis + (a[1] - axis) * 1.22; });
+    L.browU.forEach((a, k) => { const b = L.browL[k], m = (a[1] + b[1]) / 2; a[1] = m + (a[1] - m) * .8; b[1] = m + (b[1] - m) * .8; });
+    const ex = Math.abs(inn[0] + out[0]) / 2, ey = (inn[1] + out[1]) / 2, ew = Math.abs(inn[0] - out[0]) / 2;
+    const brow = L.browU.concat(L.browL), by = brow.reduce((a, b) => a + b[1], 0) / brow.length - 2;
+    const nb = L.noseM[9][1] - 2, nw = Math.max(5, Math.abs(L.noseS[4][0]) - 2.5), nwn = clamp((nw - 9.5) / 6, 0, 1);
+    const upL = spline(mirror(L.lipOU), 3), loL = spline(mirror(L.lipOL), 3);
+    const mid = spline(mirror([L.lipOU[0]].concat(L.lipIU.map((a, k) => [(a[0] + L.lipIL[k][0]) / 2, (a[1] + L.lipIL[k][1]) / 2]))), 3);
+    const mw = Math.abs(L.lipOU[0][0]), my = (L.lipIU[5][1] + L.lipIL[5][1]) / 2, lf = Math.max(1.4, (L.lipOL[5][1] - L.lipOU[5][1]) / 3.4);
+    return { L, half, yTop, cy, hy: clamp(ov[0][1] - 66, -10, 12), jw: half(cy - 30), nk: half(cy - 24) * .8, ex, ey, ew, by, nb, nw, nwn, mw, my, lf, upL, loL, mid,
+      wing: L.noseS.slice(2, 6).map((a) => [Math.abs(a[0]), a[1]]) };
   }
 
   function heightField(p, g) {
@@ -73,7 +95,7 @@ const FaceEngine = (() => {
     both(g.ex, g.ey, 8.5, 5.6, 5.2);
     both(g.ex + 14, 134, 13, 9, 2 + p.cheek * 5); both(g.ex + 8, 160, 11, 12, -1.5 - p.cheek * 3.4);
     both(54, 86, 9, 14, -4); add(0, 74, 30, 15, 2.4);
-    both(g.nw - .5, g.nb - 1.5, 3.8, 4, 5.2); add(0, g.nb - 5, 6 + p.noseW * 2, 5.6, 7);
+    both(g.nw - .5, g.nb - 1.5, 3.8, 4, 5.2); add(0, g.nb - 5, 6 + g.nwn * 2, 5.6, 7);
     add(0, g.my - 4.2, g.mw * .62, g.lf * .75, 2.8); add(0, g.my + 4.6, g.mw * .5, g.lf * .85, 3.8);
     add(0, g.my + 13.5, 13, 3.6, -3.6); add(0, g.cy - 11, 11, 7.5, 5);
     both(g.mw + 3.5, g.my + 1, 3.6, 4.5, -2.4); add(0, g.my - 11.5, 1.9, 4, -1.5); both(3.8, g.my - 11, 1.8, 4, .8);
@@ -85,7 +107,7 @@ const FaceEngine = (() => {
       let z = 46 * Math.pow(1 - Math.pow(r, 2.5), .5) - Math.pow(Math.abs(y - 125) / 100, 2.6) * 26;
       for (let i = 0; i < G.length; i++) { const q = G[i], dx = x - q[0], dy = y - q[1], e = dx * dx * q[2] + dy * dy * q[3]; if (e < 7) z += q[4] * Math.exp(-e); }
       const t = (y - 100) / (g.nb - 4 - 100);
-      if (t > -.25 && t < 1.25) { const h = lerp(bh * .45, bh + 5, clamp(t, 0, 1)) * smooth(-.25, .15, t) * (1 - smooth(1, 1.22, t)); const s = lerp(bw, bw + 1.8 + p.noseW * 1.4, clamp(t, 0, 1)); z += h * Math.exp(-(x * x) / (2 * s * s)); }
+      if (t > -.25 && t < 1.25) { const h = lerp(bh * .45, bh + 5, clamp(t, 0, 1)) * smooth(-.25, .15, t) * (1 - smooth(1, 1.22, t)); const s = lerp(bw, bw + 1.8 + g.nwn * 1.4, clamp(t, 0, 1)); z += h * Math.exp(-(x * x) / (2 * s * s)); }
       const ax = Math.abs(x), x1 = g.nw + 3, y1 = g.nb - 5, x2 = g.mw + 6.5, y2 = g.my + 1, vx = x2 - x1, vy = y2 - y1;
       const u = clamp(((ax - x1) * vx + (y - y1) * vy) / (vx * vx + vy * vy), 0, 1), ddx = ax - x1 - vx * u - Math.sin(u * Math.PI) * 1.6, ddy = y - y1 - vy * u;
       z -= foldA * Math.exp(-(ddx * ddx + ddy * ddy) / 7) * Math.sin(clamp(u * .85 + .15, 0, 1) * Math.PI);
@@ -94,11 +116,10 @@ const FaceEngine = (() => {
   }
 
   function eyeShape(g, p, s) {
-    const cx = s * g.ex, y = g.ey, inn = [cx - s * g.ew, y + 1.6 + g.tilt * .5], out = [cx + s * g.ew, y - g.tilt * .5 + .4];
-    const top = y - g.eh * (.9 - p.lid * .42), bot = y + g.eh * .62 + .7;
-    const up = spline([inn, [cx - s * g.ew * .52, lerp(inn[1], top, .82)], [cx + s * g.ew * .02, top], [cx + s * g.ew * .58, lerp(out[1], top, .74)], out], 8);
-    const lo = spline([out, [cx + s * g.ew * .45, bot - .3], [cx - s * g.ew * .2, bot], [cx - s * g.ew * .7, lerp(inn[1], bot, .5)], inn], 8);
-    return { up, lo, inn, out, top, bot, cx };
+    const m = (a) => [s < 0 ? a[0] : -a[0], a[1]];
+    const up = spline(g.L.eyeU.map(m).reverse(), 3), lo = spline(g.L.eyeL.map(m), 3);
+    const inn = up[0], out = up[up.length - 1];
+    return { up, lo, inn, out, top: Math.min(...up.map((a) => a[1])), bot: Math.max(...lo.map((a) => a[1])), cx: (inn[0] + out[0]) / 2 };
   }
 
   const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long'];
@@ -120,7 +141,7 @@ const FaceEngine = (() => {
       const k = j * gw + i, z = Z[k], x = (i * q - ox) / S, y = (j * q - oy) / S;
       if (z < -500) {
         // neck and shoulders behind the head
-        const nwid = 33 + p.jaw * 9 + Math.max(0, y - 228) * 1.5;
+        const nwid = g.nk + 2 + Math.max(0, y - 228) * 1.5;
         if (y > 150 && Math.abs(x) < nwid && y < 246) { const nr = x / nwid; T[k] = (.3 + .3 * smooth(-.3, 1, nr) + .38 * (1 - smooth(g.cy - 8, g.cy + 20, y + Math.abs(x) * .55))) * (1 - smooth(226, 246, y)); M[k] = 1 - smooth(222, 245, y); }
         continue;
       }
@@ -129,7 +150,7 @@ const FaceEngine = (() => {
       const lam = Math.max(0, (nx * L[0] + ny * L[1] + L[2]) * nn);
       let t = .9 * (1 - Math.exp(-1.15 * Math.pow(1 - lam, 1.05))) / .69 * .8 + (1 - nn) * .14;
       const ax = Math.abs(x), ds = Math.hypot((ax - g.ex + 7) / 10, (y - g.ey + 5) / 5.5); t += .2 * Math.exp(-ds * ds);
-      const un = Math.hypot(x / (g.nw + 2), (y - g.nb - 4.5) / 3.6); t += .2 * Math.exp(-un * un);
+      const un = Math.hypot(x / (g.nw + 2), (y - g.nb - 4.5) / 3.6); t += .13 * Math.exp(-un * un);
       const ul = Math.hypot(x / (g.mw * .5), (y - g.my - 10) / 2.8); t += .16 * Math.exp(-ul * ul);
       T[k] = t; M[k] = 1;
     }
@@ -153,7 +174,7 @@ const FaceEngine = (() => {
     const soft = (x, y, rx, ry, a) => { c.save(); c.translate(x, y); c.scale(rx, ry); const f = c.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, `rgba(0,0,0,${a})`); f.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = f; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore(); };
 
     // --- neck, collar, ears, contour
-    const nk = 31 + p.jaw * 8;
+    const nk = g.nk;
     [-1, 1].forEach((s) => {
       line(spline([[s * (nk + 1), g.cy - 24], [s * nk, g.cy + 6], [s * (nk + 3), 236], [s * (nk + 14), 247]], 8), .8, .6);
       line(spline([[s * 9, 249], [s * 7, 240], [s * 14, 226]], 6), .6, .22);
@@ -171,7 +192,7 @@ const FaceEngine = (() => {
     eyes.forEach((e, i) => {
       const s = i ? 1 : -1, sh = e.up.concat(e.lo);
       c.save(); poly(sh); c.closePath(); c.clip(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fillRect(e.cx - 25, g.ey - 20, 50, 40); c.globalCompositeOperation = 'source-over';
-      const ir = 5.2 + p.eyeSize * 1.1, iy = lerp(e.top, e.bot, .42);
+      const ir = 5.3, iy = lerp(e.top, e.bot, .42);
       const f = c.createRadialGradient(e.cx, iy, ir * .25, e.cx, iy, ir); f.addColorStop(0, 'rgba(0,0,0,.95)'); f.addColorStop(.45, 'rgba(0,0,0,.72)'); f.addColorStop(.8, 'rgba(0,0,0,.62)'); f.addColorStop(1, 'rgba(0,0,0,.95)');
       c.fillStyle = f; c.beginPath(); c.arc(e.cx, iy, ir, 0, 7); c.fill(); c.fillStyle = 'rgba(0,0,0,.95)'; c.beginPath(); c.arc(e.cx, iy, ir * .43, 0, 7); c.fill();
       soft(e.inn[0], e.inn[1], 5, 4, .3); soft(e.out[0], e.out[1], 6, 4, .3);
@@ -183,27 +204,28 @@ const FaceEngine = (() => {
       for (let k = 10; k < e.up.length; k += 2) { const a = e.up[k]; hairStroke(a[0], a[1], s > 0 ? -.7 : Math.PI + .7, 2.4, s * .5, .45, .7); }
       if (p.age > .2) { line(spline([[e.inn[0] + s * 1, e.bot + 3], [e.cx, e.bot + 6.4], [e.out[0] - s * 1, e.bot + 4.4]], 7), .6, p.age * .75); }
       if (p.age > .5) for (let k = 0; k < 3; k++) line(spline([[e.out[0] + s * 4, g.ey - 3 + k * 3.4], [e.out[0] + s * 8, g.ey - 4 + k * 4.4], [e.out[0] + s * 11.5, g.ey - 5 + k * 6]], 5), .5, (p.age - .4) * .95);
-      // brow
-      const n = Math.round(90 + p.browThick * 150), th = 2 + p.browThick * 4.6, ar = 1.5 + p.browArch * 6;
+      // brow: short hairs filling the space between its measured upper and lower edges
+      const bU = g.L.browU.map((a) => [s < 0 ? a[0] : -a[0], a[1]]), bL = g.L.browL.map((a) => [s < 0 ? a[0] : -a[0], a[1]]);
+      const n = Math.round(70 + p.browDark * 150);
       for (let k = 0; k < n; k++) {
-        const t = Math.pow(R(), .9), x = s * (g.ex - 14.5 + t * 32), base = g.by + 3.2 - g.tilt * .35 * t - Math.sin(Math.PI * Math.pow(t, 1.25) * .86) * ar + t * 1.8, wd = th * (1 - .74 * Math.pow(t, 1.6)) * smooth(-.06, .12, t);
-        const v = R() - .5, an = lerp(-1.25, .28, Math.pow(t, .55)) + v * .5; hairStroke(x, base + v * wd, s > 0 ? an : Math.PI - an, 3.4 + R() * 2.6, s * .25, .5 + R() * .35, .5 + R() * .35);
+        const t = R(), u = R(), f = t * 4, j = Math.min(3, f | 0), ft = f - j, w = .12 + .62 * t * t;
+        const x = lerp(lerp(bU[j][0], bU[j + 1][0], ft), lerp(bL[j][0], bL[j + 1][0], ft), u), y = lerp(lerp(bU[j][1], bU[j + 1][1], ft), lerp(bL[j][1], bL[j + 1][1], ft), u);
+        let dx = bU[j][0] - bU[j + 1][0], dy = bU[j][1] - bU[j + 1][1]; const dl = Math.hypot(dx, dy) || 1; dx = dx / dl * (1 - w); dy = dy / dl * (1 - w) - w;
+        hairStroke(x, y, Math.atan2(dy, dx) + (R() - .5) * .4, 2.6 + R() * 2.6, -s * .2, .5 + R() * .35, (.32 + R() * .36) * (.7 + p.browDark * .45));
       }
     });
 
     // --- nose
     [-1, 1].forEach((s) => {
-      c.save(); c.translate(s * g.nw * .5, g.nb + .9); c.rotate(s * -.32); c.fillStyle = 'rgba(0,0,0,.82)'; c.beginPath(); c.ellipse(0, 0, 2.2 + p.noseW * 1.4, 1.25, 0, 0, 7); c.fill(); c.restore();
-      line(spline([[s * (g.nw + .4), g.nb - 8], [s * (g.nw + 3.4), g.nb - 3.5], [s * (g.nw + 2), g.nb + 1], [s * (g.nw - 1.5), g.nb + 1]], 7), .85, s > 0 ? .8 : .62);
+      c.save(); c.translate(s * g.nw * .5, g.nb + .9); c.rotate(s * -.32); c.fillStyle = 'rgba(0,0,0,.82)'; c.beginPath(); c.ellipse(0, 0, 2.2 + g.nwn * 1.4, 1.25, 0, 0, 7); c.fill(); c.restore();
+      line(spline(g.wing.map((a) => [s * a[0], a[1]]), 5), .85, s > 0 ? .8 : .62);
     });
     line(spline([[-g.nw * .45, g.nb + 2], [-2, g.nb + 3.8], [0, g.nb + 4.1], [2, g.nb + 3.8], [g.nw * .45, g.nb + 2]], 6), .75, .6);
     line(spline([[5.5, 106], [4.6, 118], [5.4, 131], [7, g.nb - 9]], 8), .6, .28);
 
     // --- mouth
     const mw = g.mw, my = g.my, lf = g.lf, sm = .8;
-    const mid = spline([[-mw, my - sm], [-mw * .5, my + .3], [-2.6, my - .2], [0, my + .8], [2.6, my - .2], [mw * .5, my + .3], [mw, my - sm]], 7);
-    const upL = spline([[-mw, my - sm], [-mw * .45, my - lf * .95], [-3.4, my - lf * 1.45], [0, my - lf * 1.12], [3.4, my - lf * 1.45], [mw * .45, my - lf * .95], [mw, my - sm]], 7);
-    const loL = spline([[-mw + 1.5, my], [-mw * .5, my + lf * 1.45], [0, my + lf * 1.95], [mw * .5, my + lf * 1.45], [mw - 1.5, my]], 8);
+    const mid = g.mid, upL = g.upL, loL = g.loL;
     c.fillStyle = 'rgba(0,0,0,.24)'; poly(upL.concat(mid.slice().reverse())); c.fill(); c.fillStyle = 'rgba(0,0,0,.1)'; poly(loL.concat(mid.slice().reverse())); c.fill();
     line(mid, 1.3, .95); line(upL, .45, .2); line(loL, .6, .24); soft(-mw, my, 3, 2.4, .5); soft(mw, my, 3, 2.4, .55);
     for (let k = 0; k < 46; k++) { const x = (R() - .5) * mw * 1.7, q0 = 1 - Math.pow(Math.abs(x) / mw, 2); hairStroke(x, my + .8, Math.PI / 2 - x * .02, lf * (.5 + R() * 1.1) * q0, x * .01, .4, .22); hairStroke(x, my, -Math.PI / 2, lf * (.5 + R() * .6) * q0, 0, .45, .28); }
@@ -240,12 +262,12 @@ const FaceEngine = (() => {
     }
 
     // --- hair
-    const h = p.hair | 0, wT = g.half(112); let hairPoly = null;
+    const h = p.hair | 0, wT = g.half(112), hy = g.hy; let hairPoly = null;
     if (h) {
       const vol = [0, 4, 8, 11, 13, 4, 9, 11][h], rec = h === 5 ? 15 : 0, sw = h === 2 ? 5 : 0;
-      const line0 = spline([[-wT + .5, h === 7 ? 150 : 124], [-wT + 3, 104], [-wT + 7.5, 90 - rec * .3], [-43 + rec * .5, 73 - rec * .9], [-24, 64 - rec * 1.0], [0, 61 - rec * .35], [24, 63 - rec * 1.0 - sw], [43 - rec * .5, 73 - rec * .9 - sw * .4], [wT - 7.5, 90 - rec * .3], [wT - 3, 104], [wT - .5, h === 7 ? 150 : 124]], 10);
+      const line0 = spline([[-wT + .5, h === 7 ? 150 : 124], [-wT + 3, 104], [-wT + 7.5, 90 - rec * .3], [-43 + rec * .5, hy + 73 - rec * .9], [-24, hy + 64 - rec * 1.0], [0, hy + 61 - rec * .35], [24, hy + 63 - rec * 1.0 - sw], [43 - rec * .5, hy + 73 - rec * .9 - sw * .4], [wT - 7.5, 90 - rec * .3], [wT - 3, 104], [wT - .5, h === 7 ? 150 : 124]], 10);
       const sd = vol * .55;
-      const top0 = spline([[-wT - .5, h === 7 ? 152 : 125], [-wT - 1.5 - sd * .5, 106], [-wT - 1 - sd, 80], [-51 - sd, 50 - vol * .4], [-31, 26 - vol * .8], [0, 19 - vol], [31, 26 - vol * .8], [51 + sd, 50 - vol * .4], [wT + 1 + sd, 80], [wT + 1.5 + sd * .5, 106], [wT + .5, h === 7 ? 152 : 125]], 10);
+      const top0 = spline([[-wT - .5, h === 7 ? 152 : 125], [-wT - 1.5 - sd * .5, 106], [-wT - 1 - sd, 80], [-51 - sd, hy + 50 - vol * .4], [-31, hy + 26 - vol * .8], [0, hy + 19 - vol], [31, hy + 26 - vol * .8], [51 + sd, hy + 50 - vol * .4], [wT + 1 + sd, 80], [wT + 1.5 + sd * .5, 106], [wT + .5, h === 7 ? 152 : 125]], 10);
       const at = (u, v) => { const f = clamp(u, 0, 1) * (line0.length - 1), i = Math.min(line0.length - 2, f | 0), t = f - i; const a = [lerp(line0[i][0], line0[i + 1][0], t), lerp(line0[i][1], line0[i + 1][1], t)], b = [lerp(top0[i][0], top0[i + 1][0], t), lerp(top0[i][1], top0[i + 1][1], t)]; return [lerp(a[0], b[0], v), lerp(a[1], b[1], v)]; };
       hairPoly = line0.concat(top0.slice().reverse());
       c.save(); poly(hairPoly); c.closePath(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(); c.globalCompositeOperation = 'source-over'; c.fillStyle = `rgba(0,0,0,${sketch ? (h === 1 ? .42 : .5) : .66})`; c.fill(); c.restore();
@@ -280,7 +302,7 @@ const FaceEngine = (() => {
         }
       });
     } else {
-      const sk = []; for (let y = 92; y >= 21; y -= 1.5) sk.push([-g.half(y), y]); sk.push([0, 20]); const sk2 = sk.slice(0, -1).reverse().map((a) => [-a[0], a[1]]); line(sk.concat(sk2), .85, .7, 0);
+      const sk = []; for (let y = 92; y > g.yTop + 1; y -= 1.5) sk.push([-g.half(y), y]); sk.push([0, g.yTop]); const sk2 = sk.slice(0, -1).reverse().map((a) => [-a[0], a[1]]); line(sk.concat(sk2), .85, .7, 0);
       soft(-14, 40, 1, 1, 0);
     }
 

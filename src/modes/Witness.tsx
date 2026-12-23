@@ -1,6 +1,5 @@
-import type { Face } from '../engine/face';
 import { CATEGORIES } from '../features';
-import { breed, freshPool, useCase } from '../store';
+import { breed, candidateFace, freshPool, groupOf, useCase } from '../store';
 import { Header, Portrait } from '../ui';
 
 const TEXT = {
@@ -16,12 +15,11 @@ export function Witness() {
   const unsure = CATEGORIES.filter((c) => s.sure[c.name] === 'Guessing').map((c) => (s.lang === 'bn' ? BN_FEATURES[c.name] : c.name.toLowerCase()));
 
   // Witness rounds only vary the shape of the face. Hair, beard and marks stay as set in Build.
-  const { hair, beard, mole, scar, glasses } = s.face;
-  const shown = (p: Face): Face => ({ ...p, hair, beard, mole, scar, glasses });
+  const look = s.sketch.look;
   const toggle = (i: number) => dispatch({ type: 'set', patch: { chosen: s.chosen.includes(i) ? s.chosen.filter((q) => q !== i) : n < 3 ? [...s.chosen, i] : s.chosen } });
   // The closer the witness says the best face is, the less the next round strays.
-  const next = () => dispatch({ type: 'set', patch: { pool: breed(s.chosen.map((i) => s.pool[i]), .62 - s.close * .045), chosen: [], round: s.round + 1 } });
-  const refine = () => dispatch({ type: 'put', patch: shown(s.pool[s.chosen[0]]), what: `Started from a round ${s.round} pick`, who: 'witness', extra: { mode: 'build', picked: {}, version: s.version + 1 } });
+  const next = () => dispatch({ type: 'set', patch: { pool: breed(s.chosen.map((i) => s.pool[i]), .9 - s.close * .07), chosen: [], round: s.round + 1 } });
+  const refine = () => dispatch({ type: 'put', shape: candidateFace(s.pool[s.chosen[0]], look).shape, adj: {}, freshAdj: true, look: { seed: s.pool[s.chosen[0]].seed }, what: `Started from a round ${s.round} pick`, who: 'witness', extra: { mode: 'build', picked: {}, version: s.version + 1 } });
 
   return <>
     <Header lead={<div className="rounds">
@@ -37,11 +35,11 @@ export function Witness() {
       <main>
         <div className="ask"><h1>{t.title}</h1><p>{t.help}</p></div>
         <div className="faces">
-          {s.pool.map((face, i) => {
+          {s.pool.map((candidate, i) => {
             const at = s.chosen.indexOf(i);
             return (
               <button key={`${s.round}-${i}`} className="face" aria-pressed={at >= 0} aria-label={`${t.face} ${num(i + 1)}`} onClick={() => toggle(i)}>
-                <span className="in"><Portrait face={shown(face)} /></span>
+                <span className="in"><Portrait decorative face={candidateFace(candidate, look)} /></span>
                 {at >= 0 && <span className="badge">{num(at + 1)}</span>}
               </button>
             );
@@ -66,7 +64,7 @@ export function Witness() {
         <div className="acts">
           <button className="cta" disabled={!n} onClick={next}>{n ? t.next : t.pick}</button>
           {n === 1 && <button className="plain" onClick={refine}>{t.refine}</button>}
-          <button className="plain" onClick={() => dispatch({ type: 'set', patch: { pool: freshPool(s.face), chosen: [] } })}>{t.none}</button>
+          <button className="plain" onClick={() => dispatch({ type: 'set', patch: { pool: freshPool(groupOf(s)), chosen: [] } })}>{t.none}</button>
         </div>
       </aside>
     </div>
