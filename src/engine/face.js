@@ -162,8 +162,8 @@ const FaceEngine = (() => {
     return { up, lo, inn, out, top: Math.min(...up.map((a) => a[1])), bot: Math.max(...lo.map((a) => a[1])), cx: (inn[0] + out[0]) / 2 };
   }
 
-  const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Cap'];
-  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee', 'Long beard', 'Chin strap', 'Sideburns', 'Chin beard', 'Soul patch'];
+  const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Cap', 'Bald on top', 'Buzz cut', 'Thick side part', 'Slicked back', 'Tight curls', 'Big curls', 'Heavy fringe', 'Deep receding', 'Middle part', 'Thinning', 'Full swept back', 'Headscarf'];
+  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee', 'Long beard', 'Chin strap', 'Sideburns', 'Chin beard', 'Soul patch', 'Heavy stubble', 'Very long beard', 'Mutton chops'];
 
   function render(canvas, props, W, H) {
     initNoise();
@@ -279,7 +279,7 @@ const FaceEngine = (() => {
     const bd = p.beard | 0;
     if (bd) {
       if (bd > 1 && bd < 7) soft(0, (g.nb + 4 + g.my - g.lf) / 2, g.mw + 3, (g.my - g.lf - g.nb - 4) / 2 + 2.5, .42);
-      const cnt = [0, 1700, 950, 2900, 3800, 1900, 4400, 1700, 800, 1200, 280][bd], long = bd === 6, full = bd === 4 || long;
+      const cnt = [0, 1700, 950, 2900, 3800, 1900, 4400, 1700, 800, 1200, 280, 2800, 4700, 1500][bd], long = bd === 6 || bd === 12, full = bd === 4 || long;
       for (let k = 0; k < cnt; k++) {
         let x, y, ok = false, dens = 1;
         for (let tr = 0; tr < 14 && !ok; tr++) {
@@ -289,37 +289,38 @@ const FaceEngine = (() => {
           const edge = lerp(w - 3, g.mw + 5, smooth(120, my + 4, y)) + (R() - .5) * 5;
           const chinz = y > my + lf * 2 + 3 && !(ax < 5 && y < my + lf * 2 + 5);
           const jawz = ax > edge && y > 118;
-          if (bd === 7) ok = !lipz && (jawz || (chinz && y > g.cy - 11)); else if (bd === 8) ok = jawz && y < 154; else if (bd === 9) ok = chinz && ax < 19; else if (bd === 10) ok = ax < 5.5 && y > my + lf * 2 + 1 && y < my + lf * 2 + 10;
+          if (bd === 13) ok = jawz && y < g.my + 9; else if (bd === 7) ok = !lipz && (jawz || (chinz && y > g.cy - 11)); else if (bd === 8) ok = jawz && y < 154; else if (bd === 9) ok = chinz && ax < 19; else if (bd === 10) ok = ax < 5.5 && y > my + lf * 2 + 1 && y < my + lf * 2 + 10;
           else if (bd === 2) ok = stache; else if (bd === 5) ok = (stache && ax > 1) || (chinz && ax < 17) || (ax > mw + 1 && ax < mw + 5.5 && y > g.nb + 11 && y < my + 13);
           else ok = !lipz && (stache || jawz || chinz);
           if (ok && jawz && y < 146) dens = .55;
         }
         if (!ok || R() > dens) continue;
         const ax = Math.abs(x), s = x < 0 ? -1 : 1, st = y < my - 2 && ax < mw + 4;
-        const len = bd === 1 ? .8 + R() * .9 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? .75 : long ? 1.7 : 1);
+        const len = bd === 1 ? .8 + R() * .9 : bd === 11 ? 1.6 + R() * 1.5 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? .75 : long ? 1.7 : 1);
         const ang = st ? Math.PI / 2 - s * (.3 + ax / (g.mw + 5) * .55) + (R() - .5) * .35 : Math.PI / 2 - s * clamp(ax / 60, 0, 1) * -.25 + (R() - .5) * .5;
         hairStroke(x, y, ang, len, -s * .35, bd === 1 ? .6 : .5 + R() * .35, bd === 1 ? .5 : .42 + R() * .38);
       }
-      if (full) for (let k = 0; k < (long ? 760 : 420); k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, (long ? 22 : 9) + R() * (long ? 18 : 9), -x * .012, .55, .55); }
+      if (full) for (let k = 0; k < (long ? 760 : 420); k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, (bd === 12 ? 42 : long ? 22 : 9) + R() * (long ? 18 : 9), -x * .012, .55, .55); }
     }
 
     // --- moustache, chosen on its own so it can go with any beard
     const ms = p.stache | 0;
     if (ms) {
-      const top = g.nb + 5, lipY = my - lf * .9, wide = [0, 2, 4.5, 9, 6, 5][ms], n = [0, 380, 950, 1100, 1500, 1300][ms];
-      soft(0, (top + lipY) / 2, mw + wide, (lipY - top) / 2 + 2, [0, .14, .3, .28, .42, .3][ms]);
+      const top = g.nb + 5, lipY = my - lf * .9, wide = [0, 2, 4.5, 9, 6, 5, 10, 7][ms], n = [0, 380, 950, 1100, 1500, 1300, 1150, 520][ms];
+      soft(0, (top + lipY) / 2, mw + wide, (lipY - top) / 2 + 2, [0, .14, .3, .28, .42, .3, .28, .16][ms]);
       for (let k = 0; k < n; k++) {
-        const x = (R() * 2 - 1) * (mw + wide), ax = Math.abs(x), s = x < 0 ? -1 : 1, lo = lipY + ax * .13 + (ms === 4 ? 3.5 : 0) + (ms === 3 ? Math.max(0, ax - mw) * .7 : 0), hi = ms === 1 ? lo - 3.2 : top + ax * .06, y = lerp(hi, lo, R());
+        const x = (R() * 2 - 1) * (mw + wide), ax = Math.abs(x), s = x < 0 ? -1 : 1, lo = lipY + ax * .13 + (ms === 4 ? 3.5 : 0) + (ms === 3 ? Math.max(0, ax - mw) * .7 : 0) - (ms === 6 ? Math.max(0, ax - mw + 2) * .9 : 0), hi = ms === 1 || ms === 7 ? lo - 3.2 : top + ax * .06, y = lerp(hi, lo, R());
         if (y >= top) hairStroke(x, y, Math.PI / 2 - s * (.3 + ax / (mw + 5) * (ms === 3 ? .95 : .55)) + (R() - .5) * .35, (2 + R() * 2.2) * (ms === 4 ? 1.4 : 1), -s * .3, .5 + R() * .35, .42 + R() * .38);
       }
       if (ms === 5) for (let k = 0; k < 1000; k++) { const s = R() < .5 ? -1 : 1, y = lerp(my - 2, g.cy - 9, R()); hairStroke(s * (mw + R() * 8 - (y - my) * .12), y, Math.PI / 2 + s * .1, 2.4 + R() * 2.4, 0, .5, .45 + R() * .35); }
     }
 
     // --- hair
-    const h = p.hair | 0, wT = g.half(112), hy = g.hy; let hairPoly = null;
-    c.save(); if (p.flip) c.scale(-1, 1); c.globalAlpha = 1 - (p.grey || 0) * .6;
+    const hs = p.hair | 0, HS = { 10: [1, .35, .55, 1], 11: [2, 1.5, 1, 1], 12: [3, .55, 1, 1], 13: [4, .55, 1, 1], 14: [4, 1.7, 1, 1], 15: [6, 1.35, 1, 1], 16: [5, 1, 1, 1.9], 17: [2, 1, 1, 1, .5], 18: [1, 1, .4, 1], 19: [3, 1.5, 1, 1] }[hs];
+    const h = HS ? HS[0] : hs === 9 || hs === 20 ? 0 : hs, vm = HS ? HS[1] : 1, am = HS ? HS[2] : 1, rm = HS ? HS[3] : 1, partAt = (HS && HS[4]) || .66, wT = g.half(112), hy = g.hy; let hairPoly = null;
+    c.save(); if (p.flip) c.scale(-1, 1); c.globalAlpha = (1 - (p.grey || 0) * .6) * am;
     if (h && h < 8) {
-      const vol = [0, 4, 8, 11, 13, 4, 9, 11][h] * (.5 + (p.hairVol == null ? .5 : p.hairVol)), rec = (h === 5 ? 15 : 0) + ((p.hairline == null ? .5 : p.hairline) - .5) * 22, sw = h === 2 ? 5 : 0;
+      const vol = [0, 4, 8, 11, 13, 4, 9, 11][h] * (.5 + (p.hairVol == null ? .5 : p.hairVol)) * vm, rec = (h === 5 ? 15 * rm : 0) + ((p.hairline == null ? .5 : p.hairline) - .5) * 22, sw = h === 2 ? 5 : 0;
       const line0 = spline([[-wT + .5, h === 7 ? 150 : 124], [-wT + 3, 104], [-wT + 7.5, 90 - rec * .3], [-43 + rec * .5, hy + 73 - rec * .9], [-24, hy + 64 - rec * 1.0], [0, hy + 61 - rec * .35], [24, hy + 63 - rec * 1.0 - sw], [43 - rec * .5, hy + 73 - rec * .9 - sw * .4], [wT - 7.5, 90 - rec * .3], [wT - 3, 104], [wT - .5, h === 7 ? 150 : 124]], 10);
       const sd = vol * .55;
       const top0 = spline([[-wT - .5, h === 7 ? 152 : 125], [-wT - 1.5 - sd * .5, 106], [-wT - 1 - sd, 80], [-51 - sd, hy + 50 - vol * .4], [-31, hy + 26 - vol * .8], [0, hy + 19 - vol], [31, hy + 26 - vol * .8], [51 + sd, hy + 50 - vol * .4], [wT + 1 + sd, 80], [wT + 1.5 + sd * .5, 106], [wT + .5, h === 7 ? 152 : 125]], 10);
@@ -328,7 +329,7 @@ const FaceEngine = (() => {
       c.save(); poly(hairPoly); c.closePath(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(); c.globalCompositeOperation = 'source-over'; c.fillStyle = `rgba(0,0,0,${sketch ? (h === 1 ? .42 : .5) : .66})`; c.fill(); c.restore();
       const strand = (pts, w, a) => { c.strokeStyle = `rgba(0,0,0,${a})`; c.lineWidth = w; poly(pts); c.stroke(); };
       const path = (u, v, du, dv, cv, n = 7) => { const o = []; for (let k = 0; k <= n; k++) { const t = k / n; o.push(at(u + du * t, clamp(v + dv * t + cv * Math.sin(Math.PI * t), -.12, 1.06))); } return o; };
-      const count = [0, 2300, 780, 1300, 900, 1500, 1100, 800][h], part = .66;
+      const count = [0, 2300, 780, 1300, 900, 1500, 1100, 800][h], part = partAt;
       for (let k = 0; k < count; k++) {
         const u = R(), v = R(), sideFade = Math.min(u, 1 - u), a = .3 + R() * .5, w = .45 + R() * .5; let pts;
         const sg = u < .5 ? -1 : 1;
@@ -361,6 +362,18 @@ const FaceEngine = (() => {
       soft(-14, 40, 1, 1, 0);
     }
     c.restore(); if (p.flip && hairPoly) hairPoly = hairPoly.map((a) => [-a[0], a[1]]);
+    if (hs === 9) for (let k = 0; k < 1700; k++) { const s = R() < .5 ? -1 : 1, y = lerp(hy + 70, 136, R()); hairStroke(s * (g.half(y) - R() * 11), y, Math.PI / 2 + s * .2, 3 + R() * 3, 0, .5, .35 + R() * .4); }
+    if (hs === 20) {   // a headscarf framing the face
+      const outer = [], inner = [], fy = hy + 66;
+      for (let y = g.cy + 16; y > g.yTop - 8; y -= 3) outer.push([-(g.half(Math.min(Math.max(y + 8, g.yTop + .5), g.cy - 30)) + 9 + Math.max(0, y - 150) * .12), y]);
+      for (let y = g.cy - 2; y > fy; y -= 3) inner.push([-(g.half(y) - 1.5), y]);
+      const O = outer.concat([[0, g.yTop - 9.5]]).concat(outer.slice().reverse().map((a) => [-a[0], a[1]]));
+      const I = inner.concat(spline([[-g.half(fy) + 2, fy], [0, fy - 6], [g.half(fy) - 2, fy]], 6)).concat(inner.slice().reverse().map((a) => [-a[0], a[1]]));
+      hairPoly = O.concat(I.slice().reverse());
+      c.save(); poly(hairPoly); c.closePath(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(); c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(0,0,0,.12)'; c.fill(); c.restore();
+      line(O, 1.1, .85, 0); line(I, 1, .8, 0);
+      for (let k = 0; k < 5; k++) [-1, 1].forEach((s) => line(spline([[s * (g.half(120) + 7 - k * 1.5), 100 + k * 9], [s * (g.half(160) + 5), 150 + k * 6], [s * g.half(g.cy - 30) * .7, g.cy + 10]], 6), .5, .28));
+    }
     if (h === 8) {   // a round cap (tupi) sitting on the crown
       const yc = hy + 60, w0 = g.half(yc) + 1.5, rim = [], dome = [];
       for (let y = yc; y > g.yTop - 3; y -= 2) dome.push([-(g.half(y) + 1.5), y]);
@@ -385,7 +398,13 @@ const FaceEngine = (() => {
     if (marks.includes('pocks')) dots(150, .3, .9, 50);
     if (marks.includes('freckles')) dots(220, .22, .5, 40);
     if (marks.includes('circles')) [-1, 1].forEach((s) => soft(s * g.ex, g.ey + 9, 12, 5, .34));
-    if (p.glasses) { [-1, 1].forEach((s) => { c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = 1.9; c.beginPath(); c.roundRect(s * g.ex - 17, g.ey - 11, 34, 26, 9); c.stroke(); line([[s * (g.ex + 17), g.ey - 3], [s * (wT + 1), g.ey - 6]], 1.6, .9, 0); }); line(spline([[-g.ex + 17, g.ey - 1], [0, g.ey - 5], [g.ex - 17, g.ey - 1]], 6), 1.6, .95, 0); }
+    if (marks.includes('birthmark')) soft(-g.ex - 8, 152, 9, 7, .3);
+    if (marks.includes('noseStud')) { c.fillStyle = 'rgba(0,0,0,.85)'; c.beginPath(); c.arc(g.nw + 1.5, g.nb - 4, 1.1, 0, 7); c.fill(); }
+    if (marks.includes('foreheadMark')) { c.fillStyle = 'rgba(0,0,0,.8)'; c.beginPath(); c.arc(0, g.by - 5, 2.2, 0, 7); c.fill(); }
+    if (marks.includes('prayerMark')) soft(0, g.hy + 78, 5, 4, .38);
+    if (marks.includes('cleftChin')) line([[0, g.cy - 13], [.4, g.cy - 8], [0, g.cy - 4]], .8, .6);
+    const gk = p.glasses ? 1 : marks.includes('glassesRound') ? 2 : marks.includes('glassesThick') ? 3 : marks.includes('sunglasses') ? 4 : 0;
+    if (gk) { [-1, 1].forEach((s) => { c.strokeStyle = 'rgba(0,0,0,.9)'; c.lineWidth = gk === 3 ? 3.4 : 1.9; c.beginPath(); c.roundRect(s * g.ex - 17, g.ey - 11, 34, 26, gk === 2 ? 13 : 9); if (gk === 4) { c.fillStyle = 'rgba(0,0,0,.8)'; c.fill(); } c.stroke(); line([[s * (g.ex + 17), g.ey - 3], [s * (wT + 1), g.ey - 6]], 1.6, .9, 0); }); line(spline([[-g.ex + 17, g.ey - 1], [0, g.ey - 5], [g.ex - 17, g.ey - 1]], 6), 1.6, .95, 0); }
 
     // --- compose to paper
     const ctx = canvas.getContext('2d'), img = ctx.createImageData(W, H), D = img.data, ln = c.getImageData(0, 0, W, H).data;
