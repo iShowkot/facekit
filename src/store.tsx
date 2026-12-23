@@ -66,7 +66,7 @@ export const breed = (parents: Candidate[], g: Group, spread: number): Candidate
   Array.from({ length: 8 }, (_, i) => parents[i] ?? { code: mixCodes(parents.map((p) => p.code), spread), tex: mixTex(parents.map((p) => p.tex ?? []), g, spread * .4), seed: newSeed() });
 export const candidateFace = (c: Candidate, look: Look): Face => ({ ...look, seed: c.seed, tex: c.tex ?? [], shape: shapeFromCode(c.code) });
 
-const START_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: [], age: .3, hair: 1, beard: 0, mole: false, scar: false, glasses: false, seed: 7 };
+const START_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, group: 'sa_m', tex: [], age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, seed: 7 };
 const fresh = (): State => ({
   theme: 'light', lang: 'en', mode: 'build', stage: 'sketch', sketch: { shape: meanShape('sa_m'), adj: {}, look: START_LOOK },
   past: [], future: [], version: 1, picked: {}, sure: {}, log: [], caseId: '', kind: 'Missing person', sex: 'male', witness: '',

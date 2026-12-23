@@ -278,7 +278,8 @@ const FaceEngine = (() => {
     // --- beard
     const bd = p.beard | 0;
     if (bd) {
-      const cnt = [0, 1700, 520, 2600, 3600, 1500, 4200][bd], long = bd === 6, full = bd === 4 || long;
+      if (bd > 1) soft(0, (g.nb + 4 + g.my - g.lf) / 2, g.mw + 3, (g.my - g.lf - g.nb - 4) / 2 + 2.5, .42);
+      const cnt = [0, 1700, 950, 2900, 3800, 1900, 4400][bd], long = bd === 6, full = bd === 4 || long;
       for (let k = 0; k < cnt; k++) {
         let x, y, ok = false, dens = 1;
         for (let tr = 0; tr < 14 && !ok; tr++) {
@@ -294,8 +295,8 @@ const FaceEngine = (() => {
         }
         if (!ok || R() > dens) continue;
         const ax = Math.abs(x), s = x < 0 ? -1 : 1, st = y < my - 2 && ax < mw + 4;
-        const len = bd === 1 ? .8 + R() * .9 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? 1.25 : long ? 1.7 : 1);
-        const ang = st ? (s > 0 ? .72 : Math.PI - .72) + (R() - .5) * .4 : Math.PI / 2 - s * clamp(ax / 60, 0, 1) * -.25 + (R() - .5) * .5;
+        const len = bd === 1 ? .8 + R() * .9 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? .75 : long ? 1.7 : 1);
+        const ang = st ? Math.PI / 2 - s * (.3 + ax / (g.mw + 5) * .55) + (R() - .5) * .35 : Math.PI / 2 - s * clamp(ax / 60, 0, 1) * -.25 + (R() - .5) * .5;
         hairStroke(x, y, ang, len, -s * .35, bd === 1 ? .6 : .5 + R() * .35, bd === 1 ? .5 : .42 + R() * .38);
       }
       if (full) for (let k = 0; k < (long ? 760 : 420); k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, (long ? 22 : 9) + R() * (long ? 18 : 9), -x * .012, .55, .55); }
@@ -317,7 +318,7 @@ const FaceEngine = (() => {
       for (let k = 0; k < count; k++) {
         const u = R(), v = R(), sideFade = Math.min(u, 1 - u), a = .3 + R() * .5, w = .45 + R() * .5; let pts;
         const sg = u < .5 ? -1 : 1;
-        if (h === 1 || h === 5) { const q0 = at(u, v), ang = -Math.PI / 2 + (u - .5) * 1.9 + (R() - .5) * .5; hairStroke(q0[0], q0[1], ang, sideFade < .2 ? 2.6 + R() * 2 : 3.5 + R() * 3.5, .3 * sg, w, a); continue; }
+        if (h === 1 || h === 5) { const q0 = at(u, v), ang = (sg > 0 ? .5 : Math.PI - .5) + (R() - .5) * .45 + sg * (.5 - sideFade) * .9; hairStroke(q0[0], q0[1], ang, sideFade < .2 ? 3 + R() * 2 : 4.5 + R() * 3.5, .35 * sg, w, a); continue; }
         if (sideFade < .2 && h !== 7) { const q0 = at(u, v); hairStroke(q0[0], q0[1], Math.PI / 2 + sg * -.12 + (R() - .5) * .3, 5 + R() * 5, sg * .2, w, a); continue; }
         if (h === 2) pts = u > part ? path(part + R() * .02, .15 + v * .85, (u - part) * 1.25 + .05, -.25 * v, .12) : path(part - R() * .02, .05 + v * .95, -(part - u) * .95 - .04, -.18 * v - .04, .16);
         else if (h === 3) pts = path(u, -.02 + v * .8, (u - .5) * -.12, .3 + R() * .6, 0);
@@ -333,8 +334,8 @@ const FaceEngine = (() => {
       else for (let k = 0; k < 90; k++) { const q0 = at(.2 + R() * .45, .3 + R() * .6), a0 = R() * 6; c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = .8; c.beginPath(); c.arc(q0[0], q0[1], 2 + R() * 2.4, a0, a0 + 2); c.stroke(); }
       c.restore();
       // broken outline and flyaways
-      for (let k = 0; k < 200; k++) { const u = .05 + R() * .9, q0 = at(u, .93 + R() * .06), q1 = at(u + .01, 1), ang = Math.atan2(q1[1] - q0[1], q1[0] - q0[0]); hairStroke(q0[0], q0[1], h === 4 ? R() * 6 : (u < .5 ? Math.PI - 1.2 + u * 1.8 : -1.1 + u * 1.9) + (R() - .5) * .5, h === 4 || h === 1 ? 2 + R() * 2.4 : 2 + R() * 2, u < .5 ? 1 : -1, .45, .3 + R() * .3); }
-      for (let k = 0; k < 230; k++) { const u = .16 + R() * .68, q0 = at(u, .02); hairStroke(q0[0], q0[1], h === 6 ? Math.PI / 2 : -Math.PI / 2 + (u - .5) * 2.2 + (h === 2 ? -.8 : 0), 3 + R() * 3.5, .2, .45, .35 + R() * .3); }
+      for (let k = 0; k < (h === 4 ? 200 : 40); k++) { const u = .05 + R() * .9, q0 = at(u, .93 + R() * .06), q1 = at(u + .01, 1), ang = Math.atan2(q1[1] - q0[1], q1[0] - q0[0]); hairStroke(q0[0], q0[1], h === 4 ? R() * 6 : (u < .5 ? Math.PI - 1.2 + u * 1.8 : -1.1 + u * 1.9) + (R() - .5) * .5, h === 4 ? 2 + R() * 2.4 : .6 + R() * 1.1, u < .5 ? 1 : -1, .45, .3 + R() * .3); }
+      for (let k = 0; k < 230; k++) { const u = .16 + R() * .68, q0 = at(u, .02); hairStroke(q0[0], q0[1], h === 6 ? Math.PI / 2 : -Math.PI / 2 + (u - .5) * 2.2 + (h === 2 ? -.8 : 0), 1.6 + R() * 2, .2, .45, .3 + R() * .25); }
       if (h === 7) [-1, 1].forEach((s) => {
         for (let k = 0; k < 1000; k++) {
           const t = R(), y0 = 66 + R() * 84, x0 = s * (g.half(Math.max(y0, 80)) - 1 + t * (y0 < 104 ? 6.5 : 8 + (y0 - 104) * .08)), y1 = Math.min(249, y0 + 60 + R() * 70), x1 = s * (Math.max(g.half(Math.min(y1, 170)) * .9, 44) + t * 26), xm = s * (wT + 3 + t * 17);
