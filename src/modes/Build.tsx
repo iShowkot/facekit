@@ -5,7 +5,7 @@ import { CATEGORIES, type Category } from '../features';
 import { faceOf, groupOf, useCase, type Reference, type Sure } from '../store';
 import { FillSlider, Header, Icon, Portrait, Seg, ThemeButton } from '../ui';
 
-const THUMB_LOOK: Look = { cheek: .5, lid: .4, browDark: .55, bridge: .5, age: .15, hair: 0, beard: 0, mole: false, scar: false, glasses: false, seed: 4 };
+const THUMB_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, age: .15, hair: 0, beard: 0, mole: false, scar: false, glasses: false, seed: 4 };
 const STAGES: readonly (readonly [Stage, string])[] = [['sketch', 'Sketch'], ['shaded', 'Tonal'], ['colour', 'Colour']];
 const SURE: readonly Sure[] = ['Guessing', 'Fairly', 'Certain'];
 const PER_PAGE = 8;

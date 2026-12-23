@@ -63,7 +63,7 @@ export const breed = (parents: Candidate[], spread: number): Candidate[] =>
   Array.from({ length: 8 }, (_, i) => parents[i] ?? { code: mixCodes(parents.map((p) => p.code), spread), seed: newSeed() });
 export const candidateFace = (c: Candidate, look: Look): Face => ({ ...look, seed: c.seed, shape: shapeFromCode(c.code) });
 
-const START_LOOK: Look = { cheek: .5, lid: .4, browDark: .55, bridge: .5, age: .3, hair: 1, beard: 0, mole: false, scar: false, glasses: false, seed: 7 };
+const START_LOOK: Look = { cheek: .55, lid: .3, browDark: .68, bridge: .68, age: .3, hair: 1, beard: 0, mole: false, scar: false, glasses: false, seed: 7 };
 const fresh = (): State => ({
   theme: 'light', lang: 'en', mode: 'build', stage: 'sketch', sketch: { shape: meanShape('sa_m'), adj: {}, look: START_LOOK },
   past: [], future: [], version: 1, picked: {}, sure: {}, log: [], caseId: '', kind: 'Missing person', sex: 'male', witness: '',

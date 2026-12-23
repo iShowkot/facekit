@@ -5,7 +5,7 @@ const FaceEngine = (() => {
   const lerp = (a, b, t) => a + (b - a) * t;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const rng = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  const DEF = { shape: null, cheek: .5, lid: .4, browDark: .55, bridge: .5, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
+  const DEF = { shape: null, cheek: .5, lid: .3, browDark: .68, bridge: .68, age: .3, hair: 2, beard: 0, mole: false, scar: false, glasses: false, stage: 'sketch', seed: 7 };
   // The half-face lines a shape holds, in order, with their point counts. Must match build_model.py.
   const LAYOUT = [['oval', 19], ['eyeU', 9], ['eyeL', 9], ['browU', 5], ['browL', 5], ['noseM', 10], ['noseS', 7], ['lipOU', 6], ['lipOL', 6], ['lipIU', 6], ['lipIL', 6]];
   const UNIT = 57, EYE_Y = 114;   // drawing units per eye-to-eye distance, and the eye line
@@ -63,6 +63,10 @@ const FaceEngine = (() => {
     // Shapes are stored for the left half of the face in eye units; x = 0 is the midline.
     const L = {}; let i = 0;
     for (const [name, n] of LAYOUT) { L[name] = []; for (let k = 0; k < n; k++, i++) L[name].push([p.shape[i * 2] * UNIT, EYE_Y + p.shape[i * 2 + 1] * UNIT]); }
+    // The landmark finder's face edge wraps round towards the ears, which draws the jaw too wide
+    // and the face too short. Taper the lower face and lengthen it a little to match a front view.
+    L.oval.forEach((q) => { const d = (q[1] - EYE_Y) / UNIT; if (d > 0) { q[0] *= 1 - .15 * smooth(.25, 1.25, d); q[1] = EYE_Y + d * 1.05 * UNIT; } });
+    for (const name of ['lipOU', 'lipOL', 'lipIU', 'lipIL']) L[name].forEach((q) => { q[1] += .03 * UNIT; });
     const mirror = (pts) => pts.concat(pts.slice(0, -1).reverse().map((a) => [-a[0], a[1]]));
     // Head outline: the measured face edge from the temple down, a skull dome above it.
     const ov = L.oval, side = spline(ov.slice(6).map((a) => [Math.abs(a[0]), a[1]]), 6);
@@ -74,8 +78,8 @@ const FaceEngine = (() => {
       return 0;
     };
     const eu = L.eyeU, el = L.eyeL, inn = eu[8], out = eu[0];
-    for (const lid of [eu, el]) lid.forEach((a, k) => { const axis = lerp(out[1], inn[1], k / 8); a[1] = axis + (a[1] - axis) * 1.22; });
-    L.browU.forEach((a, k) => { const b = L.browL[k], m = (a[1] + b[1]) / 2; a[1] = m + (a[1] - m) * .8; b[1] = m + (b[1] - m) * .8; });
+    for (const lid of [eu, el]) lid.forEach((a, k) => { const axis = lerp(out[1], inn[1], k / 8); a[1] = axis + (a[1] - axis) * 1.34; });
+    L.browU.forEach((a, k) => { const b = L.browL[k], m = (a[1] + b[1]) / 2; a[1] = m + (a[1] - m) * .95; b[1] = m + (b[1] - m) * .95; });
     const ex = Math.abs(inn[0] + out[0]) / 2, ey = (inn[1] + out[1]) / 2, ew = Math.abs(inn[0] - out[0]) / 2;
     const brow = L.browU.concat(L.browL), by = brow.reduce((a, b) => a + b[1], 0) / brow.length - 2;
     const nb = L.noseM[9][1] - 2, nw = Math.max(5, Math.abs(L.noseS[4][0]) - 2.5), nwn = clamp((nw - 9.5) / 6, 0, 1);
@@ -90,8 +94,8 @@ const FaceEngine = (() => {
     const G = [];
     const add = (x, y, sx, sy, a) => G.push([x, y, 1 / (2 * sx * sx), 1 / (2 * sy * sy), a]);
     const both = (x, y, sx, sy, a) => { add(x, y, sx, sy, a); add(-x, y, sx, sy, a); };
-    both(g.ex - 1, g.by + 1, 13, 4.5, 3.2);
-    both(g.ex - 2, g.ey - 3, 12, 7, -6.5); both(g.ex - 15, g.ey - 2, 5, 7, -4);
+    both(g.ex - 1, g.by + 1, 13, 4.5, 4.4);
+    both(g.ex - 2, g.ey - 4, 12, 7.5, -9); both(g.ex - 15, g.ey - 2, 5, 7, -4);
     both(g.ex, g.ey, 8.5, 5.6, 5.2);
     both(g.ex + 14, 134, 13, 9, 2 + p.cheek * 5); both(g.ex + 8, 160, 11, 12, -1.5 - p.cheek * 3.4);
     both(54, 86, 9, 14, -4); add(0, 74, 30, 15, 2.4);
@@ -100,7 +104,7 @@ const FaceEngine = (() => {
     add(0, g.my + 13.5, 13, 3.6, -3.6); add(0, g.cy - 11, 11, 7.5, 5);
     both(g.mw + 3.5, g.my + 1, 3.6, 4.5, -2.4); add(0, g.my - 11.5, 1.9, 4, -1.5); both(3.8, g.my - 11, 1.8, 4, .8);
     if (p.age > .25) both(g.ex, g.ey + 10, 9, 2.6, 1.8 * p.age);
-    const bw = 4.2 + (1 - p.bridge) * 2.6, bh = 5.5 + p.bridge * 5, foldA = .8 + p.age * 3;
+    const bw = 4 + (1 - p.bridge) * 2.6, bh = 5.5 + p.bridge * 8, foldA = .8 + p.age * 3;
     return (x, y) => {
       const w = g.half(y); if (w <= .5) return -1e3;
       const r = Math.abs(x) / w; if (r >= 1) return -1e3;
@@ -149,7 +153,7 @@ const FaceEngine = (() => {
       let nx = -(zr - zl) / (2 * d) * .62, ny = -(zd - zu) / (2 * d) * .55; const nn = 1 / Math.sqrt(nx * nx + ny * ny + 1);
       const lam = Math.max(0, (nx * L[0] + ny * L[1] + L[2]) * nn);
       let t = .9 * (1 - Math.exp(-1.15 * Math.pow(1 - lam, 1.05))) / .69 * .8 + (1 - nn) * .14;
-      const ax = Math.abs(x), ds = Math.hypot((ax - g.ex + 7) / 10, (y - g.ey + 5) / 5.5); t += .2 * Math.exp(-ds * ds);
+      const ax = Math.abs(x), ds = Math.hypot((ax - g.ex + 7) / 10, (y - g.ey + 5) / 5.5); t += .3 * Math.exp(-ds * ds);
       const un = Math.hypot(x / (g.nw + 2), (y - g.nb - 4.5) / 3.6); t += .13 * Math.exp(-un * un);
       const ul = Math.hypot(x / (g.mw * .5), (y - g.my - 10) / 2.8); t += .16 * Math.exp(-ul * ul);
       T[k] = t; M[k] = 1;
@@ -200,13 +204,13 @@ const FaceEngine = (() => {
       c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.beginPath(); c.arc(e.cx - 1.8, iy - 1.9, 1.15, 0, 7); c.fill(); c.globalAlpha = .4; c.beginPath(); c.arc(e.cx + 1.9, iy + 2.2, 1.3, 0, 7); c.fill();
       c.restore();
       line(e.up, 1.75, .98, 1, .15); line(e.lo, .65, .55); line(e.lo.map((a) => [a[0], a[1] + 1.4]), .4, .22);
-      const cr = (1.8 + (1 - p.lid) * 3.4); line(e.up.map((a, k) => [a[0] + s * .6, a[1] - cr * Math.pow(Math.sin(Math.PI * (k / e.up.length * .8 + .16)), .6)]), .75, .55 + p.lid * .2);
+      const cr = (2.7 + (1 - p.lid) * 4.4); line(e.up.map((a, k) => [a[0] + s * .6, a[1] - cr * Math.pow(Math.sin(Math.PI * (k / e.up.length * .8 + .16)), .6)]), .85, .72 + p.lid * .15);
       for (let k = 10; k < e.up.length; k += 2) { const a = e.up[k]; hairStroke(a[0], a[1], s > 0 ? -.7 : Math.PI + .7, 2.4, s * .5, .45, .7); }
       if (p.age > .2) { line(spline([[e.inn[0] + s * 1, e.bot + 3], [e.cx, e.bot + 6.4], [e.out[0] - s * 1, e.bot + 4.4]], 7), .6, p.age * .75); }
       if (p.age > .5) for (let k = 0; k < 3; k++) line(spline([[e.out[0] + s * 4, g.ey - 3 + k * 3.4], [e.out[0] + s * 8, g.ey - 4 + k * 4.4], [e.out[0] + s * 11.5, g.ey - 5 + k * 6]], 5), .5, (p.age - .4) * .95);
       // brow: short hairs filling the space between its measured upper and lower edges
       const bU = g.L.browU.map((a) => [s < 0 ? a[0] : -a[0], a[1]]), bL = g.L.browL.map((a) => [s < 0 ? a[0] : -a[0], a[1]]);
-      const n = Math.round(70 + p.browDark * 150);
+      const n = Math.round(80 + p.browDark * 170);
       for (let k = 0; k < n; k++) {
         const t = R(), u = R(), f = t * 4, j = Math.min(3, f | 0), ft = f - j, w = .12 + .62 * t * t;
         const x = lerp(lerp(bU[j][0], bU[j + 1][0], ft), lerp(bL[j][0], bL[j + 1][0], ft), u), y = lerp(lerp(bU[j][1], bU[j + 1][1], ft), lerp(bL[j][1], bL[j + 1][1], ft), u);
@@ -221,7 +225,7 @@ const FaceEngine = (() => {
       line(spline(g.wing.map((a) => [s * a[0], a[1]]), 5), .85, s > 0 ? .8 : .62);
     });
     line(spline([[-g.nw * .45, g.nb + 2], [-2, g.nb + 3.8], [0, g.nb + 4.1], [2, g.nb + 3.8], [g.nw * .45, g.nb + 2]], 6), .75, .6);
-    line(spline([[5.5, 106], [4.6, 118], [5.4, 131], [7, g.nb - 9]], 8), .6, .28);
+    line(spline([[6, 104], [4.6, 117], [5.2, 131], [7.4, g.nb - 9]], 8), .7, .26 + p.bridge * .3);
 
     // --- mouth
     const mw = g.mw, my = g.my, lf = g.lf, sm = .8;
