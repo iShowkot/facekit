@@ -1,0 +1,46 @@
+{
+  "source": "FairFace (CC BY 4.0), padding 1.25",
+  "seen": {
+    "read": 400,
+    "minors": 88,
+    "no_face": 29,
+    "turned": 149,
+    "small": 0,
+    "kept": 134
+  },
+  "seconds": 4,
+  "kept_by_group": {
+    "East Asian": 20,
+    "Indian": 20,
+    "Black": 13,
+    "White": 28,
+    "Middle Eastern": 16,
+    "Latino_Hispanic": 20,
+    "Southeast Asian": 17
+  },
+  "kept_by_gender": {
+    "Male": 72,
+    "Female": 62
+  },
+  "kept_by_age": {
+    "0-2": 0,
+    "3-9": 0,
+    "10-19": 0,
+    "20-29": 49,
+    "30-39": 38,
+    "40-49": 24,
+    "50-59": 19,
+    "60-69": 3,
+    "70+": 1
+  },
+  "neutral_expression": 60,
+  "neutral_by_group": {
+    "East Asian": 9,
+    "Indian": 13,
+    "Black": 6,
+    "White": 13,
+    "Middle Eastern": 6,
+    "Latino_Hispanic": 6,
+    "Southeast Asian": 7
+  }
+}
