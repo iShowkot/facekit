@@ -2,6 +2,7 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    paths-ignore: ['scripts/**', 'data/**', '**.md', '.github/workflows/collect.yml']
   workflow_dispatch:
 permissions:
   contents: read

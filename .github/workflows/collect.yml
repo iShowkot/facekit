@@ -1,0 +1,39 @@
+name: Collect face measurements
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/collect/**', '.github/workflows/collect.yml']
+permissions:
+  contents: write
+concurrency:
+  group: collect
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: scripts/collect/requirements.txt
+      - run: pip install -r scripts/collect/requirements.txt
+      # Per-face measurements stay in the repo's Actions cache. Only totals and averages are committed.
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: work/measurements.npz
+          key: measurements-${{ hashFiles('scripts/collect/measure.py', 'scripts/collect/config.json') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: python scripts/collect/measure.py --limit "$(python -c "import json;print(json.load(open('scripts/collect/config.json'))['limit'])")"
+      - name: Commit the summary
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Update face data summary"
+          git pull --rebase origin main
+          git push
