@@ -16,7 +16,7 @@ export interface Category {
   lookPresets?: [string, Partial<Look>][];
 }
 
-const hairOrder = ['Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Bald'];
+const hairOrder = ['Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Cap', 'Bald'];
 
 export const CATEGORIES: Category[] = [
   { name: 'Face', feature: 'face', icon: 'M13 3c5 0 7.500 3.500 7.500 8.500S17 23 13 23s-7.500-6.500-7.500-11.500S8 3 13 3z', view: [0, 126, 176], thumb: 150, lookSliders: [['cheek', 'Cheekbones']] },

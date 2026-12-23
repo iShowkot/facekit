@@ -60,7 +60,7 @@ export const faceOf = (k: Sketch): Face => ({ ...k.look, shape: adjusted(k.shape
 export const groupOf = (s: Pick<State, 'sex'>): Group => (s.sex === 'female' ? 'sa_f' : 'sa_m');
 const newSeed = () => 10 + Math.floor(Math.random() * 900);
 
-export const freshPool = (g: Group): Candidate[] => Array.from({ length: 8 }, () => ({ code: sampleCode(g, 1.15), tex: sampleTex(g, .55), seed: newSeed() }));
+export const freshPool = (g: Group): Candidate[] => Array.from({ length: 8 }, () => ({ code: sampleCode(g, 1.15), tex: sampleTex(g, .45), seed: newSeed() }));
 /** Keep the picked faces and fill the rest with mixes of them. */
 export const breed = (parents: Candidate[], g: Group, spread: number): Candidate[] =>
   Array.from({ length: 8 }, (_, i) => parents[i] ?? { code: mixCodes(parents.map((p) => p.code), spread), tex: mixTex(parents.map((p) => p.tex ?? []), g, spread * .4), seed: newSeed() });

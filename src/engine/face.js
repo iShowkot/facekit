@@ -162,8 +162,8 @@ const FaceEngine = (() => {
     return { up, lo, inn, out, top: Math.min(...up.map((a) => a[1])), bot: Math.max(...lo.map((a) => a[1])), cx: (inn[0] + out[0]) / 2 };
   }
 
-  const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long'];
-  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee'];
+  const HAIR = ['Bald', 'Crop', 'Side part', 'Swept back', 'Curly', 'Receding', 'Fringe', 'Long', 'Cap'];
+  const BEARD = ['None', 'Stubble', 'Moustache', 'Short beard', 'Full beard', 'Goatee', 'Long beard'];
 
   function render(canvas, props, W, H) {
     initNoise();
@@ -278,7 +278,7 @@ const FaceEngine = (() => {
     // --- beard
     const bd = p.beard | 0;
     if (bd) {
-      const cnt = [0, 1700, 520, 2600, 3600, 1500][bd], full = bd === 4;
+      const cnt = [0, 1700, 520, 2600, 3600, 1500, 4200][bd], long = bd === 6, full = bd === 4 || long;
       for (let k = 0; k < cnt; k++) {
         let x, y, ok = false, dens = 1;
         for (let tr = 0; tr < 14 && !ok; tr++) {
@@ -294,16 +294,16 @@ const FaceEngine = (() => {
         }
         if (!ok || R() > dens) continue;
         const ax = Math.abs(x), s = x < 0 ? -1 : 1, st = y < my - 2 && ax < mw + 4;
-        const len = bd === 1 ? .8 + R() * .9 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? 1.25 : 1);
+        const len = bd === 1 ? .8 + R() * .9 : (full ? 5 + R() * 6 : 2.6 + R() * 2.8) * (st ? 1.25 : long ? 1.7 : 1);
         const ang = st ? (s > 0 ? .72 : Math.PI - .72) + (R() - .5) * .4 : Math.PI / 2 - s * clamp(ax / 60, 0, 1) * -.25 + (R() - .5) * .5;
         hairStroke(x, y, ang, len, -s * .35, bd === 1 ? .6 : .5 + R() * .35, bd === 1 ? .5 : .42 + R() * .38);
       }
-      if (full) for (let k = 0; k < 420; k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, 9 + R() * 9, -x * .012, .55, .55); }
+      if (full) for (let k = 0; k < (long ? 760 : 420); k++) { const x = (R() * 2 - 1) * (g.jw * .86), y = g.cy - 6 - Math.abs(x) * .38 + R() * 5; hairStroke(x, y, Math.PI / 2 - x * .012, (long ? 22 : 9) + R() * (long ? 18 : 9), -x * .012, .55, .55); }
     }
 
     // --- hair
     const h = p.hair | 0, wT = g.half(112), hy = g.hy; let hairPoly = null;
-    if (h) {
+    if (h && h < 8) {
       const vol = [0, 4, 8, 11, 13, 4, 9, 11][h], rec = h === 5 ? 15 : 0, sw = h === 2 ? 5 : 0;
       const line0 = spline([[-wT + .5, h === 7 ? 150 : 124], [-wT + 3, 104], [-wT + 7.5, 90 - rec * .3], [-43 + rec * .5, hy + 73 - rec * .9], [-24, hy + 64 - rec * 1.0], [0, hy + 61 - rec * .35], [24, hy + 63 - rec * 1.0 - sw], [43 - rec * .5, hy + 73 - rec * .9 - sw * .4], [wT - 7.5, 90 - rec * .3], [wT - 3, 104], [wT - .5, h === 7 ? 150 : 124]], 10);
       const sd = vol * .55;
@@ -345,6 +345,16 @@ const FaceEngine = (() => {
       const sk = []; for (let y = 92; y > g.yTop + 1; y -= 1.5) sk.push([-g.half(y), y]); sk.push([0, g.yTop]); const sk2 = sk.slice(0, -1).reverse().map((a) => [-a[0], a[1]]); line(sk.concat(sk2), .85, .7, 0);
       soft(-14, 40, 1, 1, 0);
     }
+    if (h === 8) {   // a round cap (tupi) sitting on the crown
+      const yc = hy + 60, w0 = g.half(yc) + 1.5, rim = [], dome = [];
+      for (let y = yc; y > g.yTop - 3; y -= 2) dome.push([-(g.half(y) + 1.5), y]);
+      const top = dome.concat([[0, g.yTop - 4]]).concat(dome.slice().reverse().map((a) => [-a[0], a[1]]));
+      for (let k = 0; k <= 16; k++) { const u = k / 16 * 2 - 1; rim.push([u * w0, yc + 5 * (1 - u * u)]); }
+      hairPoly = top.concat(rim.slice().reverse());
+      c.save(); poly(hairPoly); c.closePath(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; c.fill(); c.globalCompositeOperation = 'source-over'; c.fillStyle = 'rgba(0,0,0,.07)'; c.fill(); c.restore();
+      line(top, 1.1, .85, 0); line(rim, 1, .8, 0); line(rim.map((a) => [a[0] * .98, a[1] - 9]), .6, .4, 0);
+      for (let k = -3; k <= 3; k++) line(spline([[k * w0 * .26, yc - 6], [k * w0 * .2, (yc + g.yTop) / 2], [k * 3, g.yTop - 2]], 6), .5, .25);
+    }
 
     // --- marks
     if (p.mole) { c.fillStyle = 'rgba(0,0,0,.9)'; c.beginPath(); c.ellipse(g.ex + 7, 151, 1.5, 1.35, .3, 0, 7); c.fill(); soft(g.ex + 7.4, 151.6, 3, 2.7, .4); }
@@ -359,6 +369,8 @@ const FaceEngine = (() => {
     let hm = null;
     if (hairPoly) { em.setTransform(1, 0, 0, 1, 0, 0); em.clearRect(0, 0, W, H); em.setTransform(S, 0, 0, S, ox, oy); em.beginPath(); hairPoly.forEach((a, i) => i ? em.lineTo(a[0], a[1]) : em.moveTo(a[0], a[1])); em.fill(); hm = em.getImageData(0, 0, W, H).data; }
     const lk = LOOKS ? warpTexture(g, W, H, S, ox, oy, p) : null;
+    // The average man in the data has a moustache. A clean-shaven face should not inherit its shadow.
+    const clean = !bd && p.group !== 'sa_f';
     const so = p.seed * 37;
     for (let y = 0; y < H; y++) {
       const gy = y / q, j = Math.min(gh - 2, gy | 0), fy = gy - j;
@@ -366,7 +378,8 @@ const FaceEngine = (() => {
         const gx = x / q, i = Math.min(gw - 2, gx | 0), fx = gx - i, k = j * gw + i, o = (y * W + x) * 4;
         let t = lerp(lerp(T[k], T[k + 1], fx), lerp(T[k + gw], T[k + gw + 1], fx), fy);
         let m = lerp(lerp(M[k], M[k + 1], fx), lerp(M[k + gw], M[k + gw + 1], fx), fy);
-        const l = ln[o + 3] / 255, eA = eyeA[o + 3] / 255; if (lk && lk[o + 3]) { const a = lk[o + 3] / 255; t = lerp(Math.max(t, .14), lk[o] / 255, a); m = Math.max(m, a); } else if (lk && m > 0) t = Math.max(t, .14); if (eA) t = lerp(t, .1, eA * (lk ? .6 : 1)); if (hm && hm[o + 3]) t = lerp(t, .1 + t * .3, hm[o + 3] / 255);
+        const l = ln[o + 3] / 255, eA = eyeA[o + 3] / 255; if (lk && lk[o + 3]) { const a = lk[o + 3] / 255; t = lerp(Math.max(t, .14), lk[o] / 255, a); m = Math.max(m, a);
+          if (clean) { const ux = (x - ox) / S, uy = (y - oy) / S, z = smooth(g.nb + 2, g.nb + 6, uy) * (1 - smooth(g.my - g.lf * 1.6, g.my - g.lf * .9, uy)) * (1 - smooth(g.mw + 1, g.mw + 8, Math.abs(ux))); if (z) t = lerp(t, Math.min(t, .17), z * .85); } } else if (lk && m > 0) t = Math.max(t, .14); if (eA) t = lerp(t, .1, eA * (lk ? .6 : 1)); if (hm && hm[o + 3]) t = lerp(t, .1 + t * .3, hm[o + 3] / 255);
         if (eaM && eaM[o + 3] && m < .9) { t = x > ox ? .4 : .24; m = Math.max(m, eaM[o + 3] / 255); }
         const nI = wrap(y + so) * N + wrap(x + so), gr = grain[nI];
         if (sketch) {

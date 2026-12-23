@@ -13,7 +13,9 @@ export function onAppearance(fn: () => void) { waiting.add(fn); return () => { w
 
 const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * Math.random()); };
 /** A believable mix of appearance variations for a group. Zero everywhere is the group's average. */
-export const sampleTex = (g: Group, spread = 1) => COEF[g].std.map((sd) => gauss() * sd * spread);
+// Extremes are cut off: far-out mixes give harsh, unreal faces.
+const mild = () => Math.max(-1.8, Math.min(1.8, gauss()));
+export const sampleTex = (g: Group, spread = 1) => COEF[g].std.map((sd) => mild() * sd * spread);
 export const mixTex = (parents: number[][], g: Group, spread: number) =>
   COEF[g].std.map((sd, k) => (parents[Math.floor(Math.random() * parents.length)][k] ?? 0) + gauss() * sd * spread);
 export const varyTex = (tex: number[], g: Group, amount: number) => COEF[g].std.map((sd, k) => (tex[k] ?? 0) + gauss() * sd * amount);
